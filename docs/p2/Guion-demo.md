@@ -1,0 +1,128 @@
+# Guion de demo · Parte 2
+
+## 1. Objetivo
+
+Mostrar que el preparador:
+
+- elige dispositivo e imagen;
+- aplica realmente un modo, un esquema, un destino de arranque y un FS;
+- valida combinaciones incompatibles;
+- copia, sincroniza y verifica;
+- arranca el medio en UEFI y BIOS;
+- conserva el modo de la parte 1.
+
+## 2. Preparación de la demo
+
+1. Tener una USB de laboratorio limpia.
+2. Tener una ISO Linux pequeña (Debian netinst o Alpine).
+3. Generar la fixture:
+
+```bash
+python3 tools/make-test-iso.py --output build/test-linux.iso
+```
+
+4. Verificar que el build incluye SYSLINUX para la demo BIOS.
+5. Tener QEMU/OVMF si se va a mostrar el arranque virtual.
+
+## 3. Guion
+
+### 3.1 Modo Integrado P1
+
+- Abrir `sudo ./build/booteable`.
+- Elegir la USB.
+- Mostrar que el modo Integrado P1 sigue disponible.
+- Confirmar y preparar.
+- Mostrar el resultado verificado.
+- (Opcional) arrancar en UEFI y mostrar `BOOTEABLE-BOOT-OK`.
+
+Mensaje: “La parte 1 sigue funcionando como modo de regresión.”
+
+### 3.2 Inspección de una ISO
+
+- Ir a la pantalla de selección.
+- Escribir la ruta de `build/test-linux.iso`.
+- Mostrar:
+  - tamaño;
+  - tipo ISO9660;
+  - soporte BIOS/UEFI;
+  - cargadores encontrados;
+  - límites de archivo.
+
+Mensaje: “La aplicación no confía en la extensión: inspecciona la estructura.”
+
+### 3.3 Extracción Linux a UEFI
+
+- Modo: extracción ISO.
+- Esquema: GPT.
+- Arranque: UEFI.
+- FS: FAT32.
+- Etiqueta: `BOOTLAB`.
+- Confirmar y preparar.
+- Mostrar etapas: particionar, formatear, copiar, configurar arranque,
+  sincronizar, verificar.
+- Mostrar resultado verificado.
+- Arrancar en QEMU/OVMF o en el equipo UEFI.
+
+Mensaje: “La configuración elegida se aplicó al medio y se verificó.”
+
+### 3.4 Extracción Linux a BIOS
+
+- Modo: extracción ISO.
+- Esquema: MBR.
+- Arranque: BIOS.
+- FS: FAT32 o FAT16.
+- Preparar y arrancar en SeaBIOS/equipo BIOS.
+
+Mensaje: “BIOS usa MBR + SYSLINUX; GPT + BIOS se rechaza.”
+
+### 3.5 Rechazos
+
+Mostrar que la UI rechaza con motivo:
+
+- BIOS + GPT.
+- ISO sin cargador UEFI.
+- ISO sin cargador BIOS.
+- ISO UDF-only.
+- Destino demasiado pequeño.
+- Archivo mayor a 4 GiB − 1.
+
+Mensaje: “No se promete compatibilidad que no existe.”
+
+### 3.6 Raw genérico
+
+- Elegir una ISO híbrida.
+- Modo: raw.
+- Mostrar que particionado y formato quedan deshabilitados.
+- Preparar y verificar.
+- Arrancar en UEFI o BIOS según la imagen.
+
+Mensaje: “Raw conserva la imagen; no se extrae ni se configura nada.”
+
+### 3.7 Cancelación
+
+- Iniciar una preparación.
+- Cancelar durante el formateo o la copia.
+- Mostrar `Cancelado`/`Incompleto`.
+- Verificar que no se muestra “Verificado”.
+
+Mensaje: “Una operación incompleta no se presenta como exitosa.”
+
+## 4. Cierre
+
+Resumir:
+
+- tres modos;
+- dos sistemas de archivos: FAT32 y FAT16;
+- MBR/GPT y BIOS/UEFI con validación;
+- raw y extracción;
+- verificación y cancelación honestas;
+- pruebas virtuales y físicas.
+
+## 5. Frases clave
+
+- “La imagen se inspecciona, no se adivina.”
+- “La capacidad y los límites se calculan antes de escribir.”
+- “El volumen de arranque es FAT32 o FAT16.”
+- “BIOS + GPT no se soporta y se rechaza con motivo.”
+- “Raw copia cualquier imagen, pero no configura su arranque.”
+- “Sin verificación no hay éxito.”

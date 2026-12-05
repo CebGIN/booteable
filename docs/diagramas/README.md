@@ -1,8 +1,12 @@
 # Vistas previas del diagrama
 
 Las imágenes se exportan desde [`../diagrama.drawio`](../diagrama.drawio) con el
-CLI de draw.io. El `.drawio` es el original y se guarda como XML sin comprimir
-para poder revisarlo en el repositorio.
+CLI de draw.io. El `.drawio` es el original compartido y se guarda como XML sin
+comprimir para poder revisarlo en el repositorio.
+
+Las páginas actuales describen la **parte 1** (tag `entrega-p1`). La parte 2
+agregará páginas de componentes, clases, secuencia y estados para los modos
+raw, extracción ISO, FAT16/FAT32 y arranque BIOS/UEFI.
 
 El estilo es monocromo: contenedores para los dos mundos y el medio, cajas de
 componente para los módulos, `swimlane` con compartimentos para las clases,

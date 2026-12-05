@@ -1,0 +1,138 @@
+# Pruebas · Parte 2
+
+## 1. Estrategia
+
+Se mantiene el esquema de la parte 1:
+
+- `tests/TestHarness.hpp` con `CHECK` y `CHECK_EQ`;
+- una suite por archivo `tests/test_*.cpp`;
+- registro individual en CTest;
+- `./build/booteable_tests <suite>` para ejecutar una sola;
+- pruebas headless sin red, root ni USB real;
+- QEMU opcional con código 77 si falta firmware.
+
+Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
+`build/` con Python y son deterministas.
+
+## 2. Suites nuevas
+
+| Suite | Tipo | Qué verifica |
+|---|---|---|
+| `image_probe` | unitaria | ISO9660, GPT, MBR, híbrida, firma UDF y soporte BIOS/UEFI |
+| `iso9660` | unitaria | PVD, Joliet, Rock Ridge `NM`, rutas y colisiones |
+| `el_torito` | unitaria | Catálogo, checksum, plataforma BIOS/UEFI |
+| `fat16` | unitaria | BPB, FAT, LFN, clústeres, rápido/completo |
+| `fat32_generic` | unitaria | FAT32, LFN, FSInfo, clústeres, límite 4 GiB − 1 |
+| `file_tree` | unitaria | Nombres, colisiones, rutas inválidas |
+| `partition_layout` | unitaria | MBR/GPT, alineación, solapamientos, tamaños |
+| `media_builder` | integración | Construir y verificar un medio extraído |
+| `media_verifier` | integración | Corrupción de MBR/GPT/FAT/archivos |
+| `raw_flash` | integración | Copia, sync, SHA-256, corrupción, desconexión |
+| `syslinux_boot` | integración | Instalación en FAT16/FAT32 y MBR |
+| `boot_matrix` | unitaria | Matriz de compatibilidad y mensajes |
+| `capacity` | unitaria | Espacio, overhead y archivos demasiado grandes |
+| `prep_controller_p2` | integración | Hilos, pausa, cancelación y modos |
+| `ui_flow_p2` | unitaria | Pantallas, opciones dinámicas y confirmación |
+| `ui_scene_p2` | unitaria | Layouts 80×24 y 120×40 |
+| `media_cli` | integración | `inspect` y `prepare` mínimos |
+
+## 3. Pruebas QEMU
+
+| Prueba | Firmware | Qué demuestra |
+|---|---|---|
+| `qemu_boot_uefi_raw` | OVMF | Imagen raw UEFI arranca |
+| `qemu_boot_uefi_iso` | OVMF | ISO Linux extraída a UEFI arranca |
+| `qemu_boot_bios_raw` | SeaBIOS | Imagen raw BIOS arranca |
+| `qemu_boot_bios_iso` | SeaBIOS | ISO Linux extraída a BIOS arranca |
+
+Reglas:
+
+- Usar `RESOURCE_LOCK qemu_ovmf` para las que comparten firmware/log.
+- Si falta OVMF, salir con 77.
+- SeaBIOS suele estar disponible con QEMU; si falta, salir con 77.
+- No descargar ISOs en CTest.
+- Las pruebas con ISOs reales son opcionales y manuales.
+
+## 4. Fixtures
+
+### 4.1 ISO Linux de prueba
+
+`tools/make-test-iso.py` genera:
+
+- ISO9660 + Joliet;
+- Rock Ridge `NM` opcional;
+- El Torito BIOS y UEFI;
+- `EFI/BOOT/BOOTX64.EFI`;
+- `isolinux/isolinux.bin`;
+- `isolinux/isolinux.cfg`;
+- módulos `.c32`;
+- kernel/initrd de prueba;
+- archivos de varios tamaños.
+
+### 4.2 Imágenes de destino
+
+- Archivo regular del tamaño exacto.
+- Archivo regular mayor que la imagen para raw.
+- Archivo con tablas GPT/MBR corruptas.
+- Archivo con un byte alterado.
+
+## 5. Matriz de pruebas
+
+| Requerimiento | Suites |
+|---|---|
+| RF-P2-01 | `safety_policy`, `ui_flow_p2` |
+| RF-P2-02 | `image_probe`, `iso9660`, `el_torito` |
+| RF-P2-03 | `boot_matrix`, `prep_controller_p2` |
+| RF-P2-04 | `partition_layout`, `boot_matrix` |
+| RF-P2-05 | `boot_matrix`, `qemu_boot_*` |
+| RF-P2-06 | `fat16`, `fat32_generic` |
+| RF-P2-07 | `fat16`, `fat32_generic` |
+| RF-P2-08 | `boot_matrix`, `capacity`, `ui_flow_p2` |
+| RF-P2-09 | `capacity` |
+| RF-P2-10 | `ui_flow_p2`, `ui_scene_p2` |
+| RF-P2-11 | `media_builder`, `raw_flash` |
+| RF-P2-12 | `prep_controller_p2`, `ui_flow_p2` |
+| RF-P2-13 | `prep_controller_p2`, `raw_flash` |
+| RF-P2-14 | `media_verifier`, `raw_flash` |
+| RF-P2-15 | `boot_matrix`, `prep_controller_p2` |
+| RF-P2-16 | `qemu_boot_*`, `Prueba-fisica.md` |
+
+## 6. Comandos
+
+```bash
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build -j4 --output-on-failure
+
+./build/booteable_tests image_probe
+./build/booteable_tests fat32_generic
+./build/booteable_tests raw_flash
+
+python3 tools/make-test-iso.py --output build/test-linux.iso
+./build/booteable-image inspect --image build/test-linux.iso
+./build/booteable-image prepare --device build/usb.img \
+  --image build/test-linux.iso --mode iso --scheme mbr \
+  --boot uefi --fs fat32 --yes
+```
+
+## 7. Criterios transversales
+
+- Sin red, sin root y sin USB real para las suites headless.
+- Sin archivos grandes en el repositorio; usar `build/` o temporales.
+- Ninguna prueba deja descriptores, montajes ni procesos.
+- Las QEMU se serializan y se saltan si falta firmware.
+- Las pruebas de corrupción alteran un byte y esperan fallo.
+- Las pruebas de cancelación esperan `Incomplete`, nunca `Verified`.
+- Las pruebas de seguridad esperan `Rejected` con motivo.
+
+## 8. Evidencia
+
+Cada corrida de aceptación se registra en `docs/p2/Evidencias.md` con:
+
+- fecha y máquina;
+- commit/tag;
+- comandos;
+- resultado de CTest;
+- resultado de QEMU;
+- hash de las imágenes;
+- resultado de la prueba física.

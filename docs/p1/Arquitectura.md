@@ -1,7 +1,11 @@
 # Arquitectura · Preparador UEFI con programa de arranque propio
 
+> **Parte 1 cerrada.** Esta arquitectura corresponde al tag `entrega-p1`. La
+> extensión para imágenes ISO, escritura raw, MBR/GPT, BIOS/UEFI y varios
+> sistemas de archivos está en [`../p2/Arquitectura.md`](../p2/Arquitectura.md).
+
 Estado: **diseño para implementación**.
-Documentos relacionados: [`Requerimientos.md`](Requerimientos.md) · [`Glosario.md`](Glosario.md) · [`diagrama.drawio`](diagrama.drawio).
+Documentos relacionados: [`Requerimientos.md`](Requerimientos.md) · [`../Glosario.md`](../Glosario.md) · [`../diagrama.drawio`](../diagrama.drawio).
 
 ---
 
@@ -1031,11 +1035,11 @@ previas se exportan con el CLI de draw.io. Páginas:
 
 | # | Página | Contenido | Vista previa |
 |---|---|---|---|
-| 1 | Componentes | Módulos por mundo, medio USB, cadena de arranque y contrato de formato | [PNG](diagramas/01-componentes.png) |
-| 2 | Clases | Enumeraciones, structs, contratos e implementaciones de WP3/WP4, incluidos `PrepRunner` y `DeviceFlasher` | [PNG](diagramas/02-clases.png) |
-| 3 | Secuencia | Preparación a través de `PrepRunner`/`DeviceFlasher` y cancelación | [PNG](diagramas/03-secuencia.png) |
-| 4 | Estados | `PrepStage` de la preparación y terminales | [PNG](diagramas/04-estados.png) |
-| 5 | Leyenda | Relaciones UML, visibilidad y estereotipos | [PNG](diagramas/05-leyenda.png) |
+| 1 | Componentes | Módulos por mundo, medio USB, cadena de arranque y contrato de formato | [PNG](../diagramas/01-componentes.png) |
+| 2 | Clases | Enumeraciones, structs, contratos e implementaciones de WP3/WP4, incluidos `PrepRunner` y `DeviceFlasher` | [PNG](../diagramas/02-clases.png) |
+| 3 | Secuencia | Preparación a través de `PrepRunner`/`DeviceFlasher` y cancelación | [PNG](../diagramas/03-secuencia.png) |
+| 4 | Estados | `PrepStage` de la preparación y terminales | [PNG](../diagramas/04-estados.png) |
+| 5 | Leyenda | Relaciones UML, visibilidad y estereotipos | [PNG](../diagramas/05-leyenda.png) |
 
 Convenciones:
 
@@ -1093,8 +1097,10 @@ src/
 tests/            TestHarness.hpp · test_*.cpp (una suite por argumento)
 tools/            build-efi.sh · run-qemu.sh · embed-efi.py · check-efi.py
                   generate_diagram.py · test-image-cli.sh · test-cli-flash.sh
-docs/             Requerimientos · Arquitectura · Glosario · Plan · Evidencias
-                  Prueba-fisica · Guion-demo · diagrama
+docs/p1/          Requerimientos · Arquitectura · Plan · Evidencias
+                  Prueba-fisica · Guion-demo
+docs/              Glosario · diagrama
+docs/p2/           Documentación de la parte 2
 build/generated/  EmbeddedBootImage.cpp/.hpp (generado por CMake)
 ```
 

@@ -99,7 +99,7 @@ prosa y las etiquetas de la interfaz, en español.
 | **Prueba virtual** | Arranque de la imagen en QEMU con OVMF antes de usar hardware. |
 | **Prueba física** | Arranque real de la USB en un equipo UEFI; es la prueba P9. |
 | **CTest / suite** | Ejecutor de pruebas de CMake. Cada archivo `tests/test_*.cpp` es una suite que se puede correr sola con `./build/booteable_tests <nombre>`. |
-| **Evidencia** | Salida reproducible de build, CTest, imágenes y QEMU guardada en `docs/Evidencias.md`. |
+| **Evidencia** | Salida reproducible de build, CTest, imágenes y QEMU guardada en `docs/p1/Evidencias.md` o `docs/p2/Evidencias.md`. |
 
 ## 5. Etapas y resultados de la TUI
 
@@ -215,3 +215,32 @@ prosa y las etiquetas de la interfaz, en español.
 | **MOK** | Machine Owner Key |
 | **TUI** | Terminal User Interface |
 | **GUI** | Graphical User Interface |
+
+## 10. Parte 2: imágenes, ISO y sistemas de archivos
+
+| Término | Significado |
+|---|---|
+| **`entrega-p1`** | Tag anotado que marca el estado cerrado de la primera parte. |
+| **`entrega-p2`** | Tag previsto para el cierre de la segunda parte. |
+| **Modo Integrado P1** | Camino histórico: GPT + ESP FAT32 + `BOOTX64.EFI` propio. |
+| **Modo raw** | Copia una imagen completa al dispositivo sin cambiar su estructura. |
+| **Modo extracción ISO** | Lee una ISO, particiona, formatea, copia archivos y configura el arranque. |
+| **ISO9660** | Sistema de archivos estándar de CD/DVD. Se detecta por `CD001` en el sector 16. |
+| **Joliet** | Extensión de ISO9660 para nombres Unicode. |
+| **Rock Ridge** | Extensión de ISO9660 con nombres POSIX. En esta entrega solo se usa `NM`. |
+| **El Torito** | Especificación de arranque desde CD: catálogo, entrada BIOS/UEFI e imagen de arranque. |
+| **UDF** | Universal Disk Format. En esta entrega solo se detecta la firma; no se extrae. |
+| **SYSLINUX** | Cargador BIOS que puede leer FAT16/FAT32. Se embebe en el build. |
+| **`ldlinux.bss` / `ldlinux.sys`** | Boot sector y núcleo de SYSLINUX. |
+| **`mbr.bin`** | Código de arranque MBR de SYSLINUX. |
+| **FAT16** | FAT con tabla de 16 bits; volumen pequeño y archivos de hasta 4 GiB − 1. |
+| **BPB** | BIOS Parameter Block: cabecera de un volumen FAT. |
+| **LFN** | Long File Name: nombres largos en FAT. |
+| **BIOS Boot Partition** | Partición especial de GPT para un cargador BIOS; no se usa en esta entrega. |
+| **`RawImageFlasher`** | Componente que copia y verifica una imagen raw. |
+| **`MediaVerifier`** | Componente que verifica particiones, FS, archivos y cargadores de un medio extraído. |
+| **`MediaPlan`** | Plan calculado con particiones, archivos, capacidad y arranque. |
+| **`ImageProbe`** | Inspección de una imagen sin modificarla. |
+| **`BootProvisioner`** | Estrategia que copia o instala el cargador BIOS/UEFI. |
+| **Perfil de ISO** | Conjunto de rutas y cargadores que la aplicación reconoce para una familia de ISOs. |
+| **Combinación rechazada** | Configuración que la validación impide antes de escribir, con un motivo. |

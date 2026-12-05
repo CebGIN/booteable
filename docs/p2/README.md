@@ -1,0 +1,81 @@
+# Parte 2 · Preparador de medios USB booteables
+
+Estado: **diseño cerrado, implementación pendiente**.
+Alcance: **FAT32 + FAT16**, sin exFAT ni perfil Windows específico.
+
+Este directorio contiene la documentación de la segunda parte de la asignatura.
+La parte 1 quedó cerrada con el tag anotado **`entrega-p1`** y conserva su
+documentación en `docs/p1/`. La parte 2 se desarrolla sobre la rama `p2` sin
+reescribir ese estado.
+
+## Relación con la parte 1
+
+La parte 1 entrega un preparador UEFI que construye una imagen GPT/FAT32 con un
+programa de arranque propio (`BOOTX64.EFI`). La parte 2 conserva ese camino como
+modo **Integrado P1** y agrega:
+
+- escritura de imágenes completas en bruto;
+- extracción de archivos desde ISOs Linux;
+- elección real de MBR/GPT, BIOS/UEFI y FAT16/FAT32;
+- copia, sincronización y verificación de archivos;
+- UI y CLI mínima para seleccionar imagen, modo y opciones.
+
+El modo Integrado P1 no es un requisito nuevo: existe para no romper la entrega
+anterior y para que las pruebas de regresión sigan cubriendo el programa de
+arranque propio.
+
+## Recortes de alcance
+
+Quedan fuera de esta entrega:
+
+- exFAT;
+- Windows como perfil específico;
+- UDF como origen extraíble;
+- split WIM, NTFS y drivers UEFI;
+- BIOS + GPT;
+- CLI completa, navegador de archivos y wizard de seis pasos.
+
+Raw sigue siendo genérico: puede copiar una ISO Windows u otra imagen no
+reconocida, pero no la inspecciona ni configura su arranque.
+
+## Índice
+
+| Documento | Contenido |
+|---|---|
+| [`Requerimientos.md`](Requerimientos.md) | Requerimientos RF-P2, restricciones, perfiles y pruebas de aceptación |
+| [`Arquitectura.md`](Arquitectura.md) | ADRs, módulos, contratos, flujo, verificación y UI |
+| [`Matriz-compatibilidad.md`](Matriz-compatibilidad.md) | Combinaciones válidas de modo, esquema, arranque, FS e imagen |
+| [`Perfiles-ISO.md`](Perfiles-ISO.md) | Detección y extracción de ISOs Linux |
+| [`Syslinux.md`](Syslinux.md) | SYSLINUX embebido para arranque BIOS |
+| [`Plan-de-trabajo.md`](Plan-de-trabajo.md) | Paquetes WP8–WP16, dependencias y criterios de salida |
+| [`Pruebas.md`](Pruebas.md) | Suites, fixtures, QEMU y pruebas manuales |
+| [`Prueba-fisica.md`](Prueba-fisica.md) | Checklist de la prueba física P2 |
+| [`Evidencias.md`](Evidencias.md) | Registro de build, CTest, QEMU y pruebas físicas |
+| [`Guion-demo.md`](Guion-demo.md) | Guion de la demostración de la parte 2 |
+
+## Convenciones
+
+- Los requerimientos nuevos usan el prefijo **RF-P2**.
+- Los paquetes de trabajo continúan la numeración de la parte 1: **WP8–WP16**.
+- Las pruebas nuevas se identifican como **P2-xx**.
+- “Soportado” significa implementado y cubierto por una prueba. “Rechazado” es
+  una validación explícita con motivo, no un fallo silencioso.
+- Todo lo marcado como *trabajo futuro* no forma parte de la entrega.
+- El código y los identificadores van en inglés; la prosa y la UI, en español.
+
+## Estado de implementación
+
+| Área | Estado |
+|---|---|
+| Contratos de dominio P2 | Pendiente (WP8) |
+| Inspección de imágenes e ISO9660 | Pendiente (WP9) |
+| FAT16/FAT32 | Pendiente (WP10) |
+| MBR/GPT y constructor del medio | Pendiente (WP11) |
+| Arranque UEFI y SYSLINUX BIOS | Pendiente (WP12) |
+| Runner, raw y controlador | Pendiente (WP13) |
+| UI simple | Pendiente (WP14) |
+| Pruebas, fixtures y CLI mínimo | Pendiente (WP15) |
+| Integración y entrega | Pendiente (WP16) |
+
+La documentación se escribió antes de implementar para fijar el alcance y evitar
+que la UI o las pruebas inventen reglas que el dominio no valida.

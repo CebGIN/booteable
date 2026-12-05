@@ -1,5 +1,9 @@
 # Plan de trabajo · preparador UEFI con programa propio
 
+> **Parte 1 cerrada.** Este plan corresponde al tag `entrega-p1`. Los paquetes
+> WP8–WP16 de la segunda parte están en
+> [`../p2/Plan-de-trabajo.md`](../p2/Plan-de-trabajo.md).
+
 ## 1. Equipo y responsabilidades
 
 | Rol | Frente | Archivos |
@@ -257,11 +261,11 @@ documentado.
 | 1 | Integrar WP1–WP4 en `main` y auditar los contratos; registrar las extensiones aditivas de WP3/WP4 |
 | 2 | Completar suites de `Arquitectura.md` §14 y `ctest -j4` sin root |
 | 3 | Repetir build de imagen con el EFI final y verificar 512/4096 |
-| 4 | Probar QEMU headless (y con ventana si hay escritorio); capturar evidencia en `docs/Evidencias.md` |
-| 5 | Preparar una USB de laboratorio y hacer el arranque físico (P9) con `docs/Prueba-fisica.md` |
+| 4 | Probar QEMU headless (y con ventana si hay escritorio); capturar evidencia en `Evidencias.md` |
+| 5 | Preparar una USB de laboratorio y hacer el arranque físico (P9) con `Prueba-fisica.md` |
 | 6 | Regenerar diagrama y vistas previas |
 | 7 | Actualizar README, AGENTS y Glosario con el estado real |
-| 8 | Ensayo de la demo con `docs/Guion-demo.md` |
+| 8 | Ensayo de la demo con `Guion-demo.md` |
 
 Criterios de aceptación:
 
@@ -271,7 +275,7 @@ Criterios de aceptación:
 - No quedan procesos, montajes ni descriptores colgados después de cerrar la TUI.
 - La USB arranca en el equipo de prueba y muestra el mensaje del grupo.
 - El README refleja comandos y rutas reales, no los planificados.
-- P9 queda registrada en `docs/Prueba-fisica.md`; si el hardware no está
+- P9 queda registrada en `Prueba-fisica.md`; si el hardware no está
   disponible, se documenta como el único pendiente.
 
 ## 4. Orden de integración y dependencias

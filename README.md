@@ -1,9 +1,10 @@
-# booteable · Preparador UEFI con programa de arranque propio
+# booteable · Preparador de medios USB booteables
 
-Herramienta de escritorio (TUI) para Linux que prepara una memoria USB con un
-**programa de arranque propio** y sin sistema operativo. Al elegir la USB en el
-menú de arranque de un equipo UEFI aparece un mensaje identificable generado por
-el código del grupo.
+Herramienta de escritorio (TUI) para Linux que prepara memorias USB booteables.
+La **parte 1** construye una USB con un **programa de arranque propio** y sin
+sistema operativo. La **parte 2** extiende el preparador para escribir imágenes
+completas y para extraer archivos de ISOs de sistemas operativos, eligiendo
+MBR/GPT, BIOS/UEFI y sistema de archivos.
 
 El proyecto tiene dos mitades que se diseñan y prueban por separado:
 
@@ -17,8 +18,11 @@ Proyecto de la materia Sistemas Operativos. Interfaz construida con
 
 ## Estado
 
-**WP0, WP1, WP2, WP3a, WP3b, WP4a, WP4b y WP5 implementados.** La prueba
-física P9 queda documentada y pendiente de ejecución en el laboratorio.
+### Parte 1 · cerrada
+
+**WP0, WP1, WP2, WP3a, WP3b, WP4a, WP4b y WP5 implementados.** El estado de
+entrega de la parte 1 quedó marcado con el tag anotado **`entrega-p1`**. La
+prueba física P9 queda documentada y pendiente de ejecución en el laboratorio.
 
 - **WP1** entrega la aplicación EFI completa: mensaje fijo, colores, salida por
   consola y puerto serie, espera de tecla con límite, apagado limpio con
@@ -52,21 +56,42 @@ headless. El flujo completo de la TUI está probado contra `FakePrepController` 
 contra el controlador real con archivos regulares; la única prueba que necesita
 hardware es P9.
 
-La ruta elegida es **UEFI x86_64** con tabla **GPT** y una **ESP FAT32** que
-contiene `\EFI\BOOT\BOOTX64.EFI`. Es la ruta que el equipo de prueba admite y la
-que permite un arranque reproducible en QEMU con OVMF antes de tocar una USB
-física.
+### Parte 2 · diseño cerrado, implementación pendiente
+
+La documentación de la segunda parte vive en [`docs/p2/`](docs/p2/README.md).
+El alcance aprobado incluye:
+
+- modo **Integrado P1** para conservar la entrega anterior;
+- **escritura en bruto** de imágenes completas;
+- **extracción desde ISO** con MBR/GPT, BIOS/UEFI y FAT16/FAT32;
+- arranque BIOS con **SYSLINUX embebido** en MBR;
+- arranque UEFI desde GPT o MBR con volumen FAT;
+- **Windows y exFAT fuera del alcance**; raw copia cualquier imagen completa;
+- validación de capacidad, límite de archivos y combinaciones incompatibles;
+- confirmación, progreso, cancelación, sincronización y verificación.
+
+La implementación se planifica en los paquetes **WP8–WP16**. Las combinaciones
+no soportadas, como BIOS + GPT o una ISO sin cargador del destino, se rechazan
+con un motivo concreto antes de escribir.
+
+La ruta de la **parte 1** es **UEFI x86_64** con tabla **GPT** y una **ESP
+FAT32** que contiene `\EFI\BOOT\BOOTX64.EFI`. Es la ruta que el equipo de prueba
+admite y la que permite un arranque reproducible en QEMU con OVMF antes de tocar
+una USB física. La parte 2 agrega MBR, BIOS y extracción desde ISO.
 
 | Documento | Contenido |
 |---|---|
-| [`docs/Requerimientos.md`](docs/Requerimientos.md) | Enunciado, requerimientos derivados y pruebas exigidas |
-| [`docs/Arquitectura.md`](docs/Arquitectura.md) | ADRs, componentes, modelo, formato de imagen, seguridad, UI y pruebas |
-| [`docs/Glosario.md`](docs/Glosario.md) | Términos de UEFI, particiones, FAT32 y de la interfaz |
-| [`docs/Plan-de-trabajo.md`](docs/Plan-de-trabajo.md) | Paquetes de trabajo, responsabilidades y criterios de salida |
-| [`docs/Evidencias.md`](docs/Evidencias.md) | Resultados de build, CTest, imágenes y QEMU/OVMF |
-| [`docs/Prueba-fisica.md`](docs/Prueba-fisica.md) | Checklist de P9 en el equipo de laboratorio |
-| [`docs/Guion-demo.md`](docs/Guion-demo.md) | Guion de la demo y resultados esperados |
+| [`docs/README.md`](docs/README.md) | Índice general: documentación compartida, parte 1 y parte 2 |
+| [`docs/Glosario.md`](docs/Glosario.md) | Términos de UEFI, particiones, FAT32, ISO y de la interfaz |
 | [`docs/diagrama.drawio`](docs/diagrama.drawio) | Componentes, clases, secuencia, estados y leyenda UML |
+| [`docs/p1/README.md`](docs/p1/README.md) | Índice de la parte 1 |
+| [`docs/p1/Requerimientos.md`](docs/p1/Requerimientos.md) | Enunciado, requerimientos derivados y pruebas exigidas |
+| [`docs/p1/Arquitectura.md`](docs/p1/Arquitectura.md) | ADRs, componentes, modelo, formato de imagen, seguridad, UI y pruebas |
+| [`docs/p1/Plan-de-trabajo.md`](docs/p1/Plan-de-trabajo.md) | Paquetes de trabajo, responsabilidades y criterios de salida |
+| [`docs/p1/Evidencias.md`](docs/p1/Evidencias.md) | Resultados de build, CTest, imágenes y QEMU/OVMF |
+| [`docs/p1/Prueba-fisica.md`](docs/p1/Prueba-fisica.md) | Checklist de P9 en el equipo de laboratorio |
+| [`docs/p1/Guion-demo.md`](docs/p1/Guion-demo.md) | Guion de la demo y resultados esperados |
+| [`docs/p2/README.md`](docs/p2/README.md) | Índice de la parte 2: alcance, arquitectura, matriz, plan y pruebas |
 
 ## Requisitos
 
@@ -76,6 +101,8 @@ física.
 - Compilador con C++17.
 - `x86_64-w64-mingw32-gcc/g++` para construir la aplicación EFI.
 - Python 3.8 o superior, para generar el EFI incrustado en tiempo de compilación.
+- Para la parte 2, SYSLINUX (`ldlinux.bss`, `ldlinux.sys`, `mbr.bin`) si se
+  compila el arranque BIOS; en Debian/Ubuntu: `syslinux` y `syslinux-common`.
 - Git, para el submódulo del motor.
 - Opcional: QEMU + OVMF para la prueba virtual.
 - Opcional: `draw.io` 24 o superior para editar/exportar el diagrama.
@@ -216,7 +243,7 @@ preparador, incluida una imagen 4Kn:
 ```
 
 La salida esperada (`BOOTEABLE-BOOT-OK`) y los hashes de las imágenes de la
-última corrida están en [`docs/Evidencias.md`](docs/Evidencias.md).
+última corrida están en [`docs/p1/Evidencias.md`](docs/p1/Evidencias.md).
 
 ## Pruebas
 
@@ -231,7 +258,7 @@ ctest --test-dir build -j4 --output-on-failure
 Las pruebas son headless, no requieren red, root ni una USB real. En un equipo
 de cuatro núcleos el conjunto completo tardó **62,0 s** en la última corrida y
 entre 69,6 y 93,5 s en corridas con más contención
-(ver [`docs/Evidencias.md`](docs/Evidencias.md)):
+(ver [`docs/p1/Evidencias.md`](docs/p1/Evidencias.md)):
 
 - `test_validation`, `test_fake_controller`, `test_core` (CRC32 y SHA-256),
   `test_layout`, `test_gpt`, `test_fat32` e `test_image_roundtrip`: dominio,
@@ -306,7 +333,9 @@ src/
 tools/        build-efi, embed-efi, run-qemu, check-efi, test-image-cli,
               test-cli-flash
 tests/        Pruebas headless con CTest
-docs/         Requerimientos, arquitectura, glosario, plan y diagrama
+docs/         Índice, glosario compartido y diagrama
+docs/p1/      Documentación de la primera parte
+docs/p2/      Documentación de la segunda parte (imágenes, ISO, FS y arranque)
 ```
 
 ## Seguridad

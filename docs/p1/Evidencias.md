@@ -1,5 +1,9 @@
 # Evidencias de WP5
 
+> **Parte 1 cerrada.** Este registro corresponde al tag `entrega-p1`. Las
+> evidencias de la segunda parte se registran en
+> [`../p2/Evidencias.md`](../p2/Evidencias.md).
+
 Registro de la corrida de cierre del **26 de noviembre de 2026**. Los archivos
 crudos quedan en `build/evidencia/`, que está ignorado por Git; este documento
 guarda los comandos, los resultados y los hashes que importan.

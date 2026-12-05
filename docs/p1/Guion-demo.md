@@ -110,13 +110,13 @@ Debe informar que el binario sin firma fue bloqueado por Secure Boot.
 - `ctest -j4` termina en menos de 2 minutos.
 - La imagen de 64 MiB usa ESP automática de 62 MiB; la 4Kn usa 260 MiB.
 - P9 queda como paso manual en el equipo de laboratorio, con evidencia en
-  `docs/Prueba-fisica.md`.
+  `Prueba-fisica.md`.
 
 ## Si falla algo
 
 | Situación | Plan B |
 |---|---|
-| No hay OVMF/QEMU | Mostrar `docs/Evidencias.md` y las suites headless; las pruebas QEMU se saltan con código 77. |
+| No hay OVMF/QEMU | Mostrar `Evidencias.md` y las suites headless; las pruebas QEMU se saltan con código 77. |
 | No hay USB o no hay root | La demo headless con archivo regular cubre construir, escribir y verificar; la enumeración real se muestra sin escribir. |
 | El equipo no arranca la USB | Registrar el síntoma y revisar Secure Boot/modo UEFI; no improvisar cambios en el firmware. |
 | Falta tiempo | Prioridad: `verify` de la imagen 512, `flash` sobre archivo regular y QEMU headless. |
