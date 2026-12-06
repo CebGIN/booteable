@@ -31,6 +31,24 @@ public:
         const std::function<void(const PrepProgress&)>& progress,
         WaitBeforeWrite wait_before_write = {}) = 0;
 
+    // Flujo de la parte 2. La implementación real se agrega en WP13; el valor
+    // por defecto mantiene compilando a los runners históricos y devuelve un
+    // error explícito en lugar de fingir éxito.
+    virtual PrepResult run_media(
+        const MediaPlan& plan, const std::atomic_bool& cancel,
+        const std::function<void(const PrepProgress&)>& progress,
+        WaitBeforeWrite wait_before_write = {}) {
+        (void)plan;
+        (void)cancel;
+        (void)progress;
+        (void)wait_before_write;
+        PrepResult result;
+        result.outcome = PrepOutcome::BuildError;
+        result.failed_stage = PrepStage::Building;
+        result.message = "El runner no soporta medios de la parte 2.";
+        return result;
+    }
+
     virtual ImageBuildResult build_image(const PrepConfig& config,
                                          const std::filesystem::path& output) = 0;
 };

@@ -6,6 +6,8 @@
 
 void run_validation_tests();
 void run_fake_controller_tests();
+void run_boot_matrix_tests();
+void run_capacity_tests();
 void run_core_tests();
 void run_layout_tests();
 void run_gpt_tests();
@@ -39,6 +41,8 @@ struct Suite {
 const Suite kSuites[] = {
     {"validation", &run_validation_tests},
     {"fake_controller", &run_fake_controller_tests},
+    {"boot_matrix", &run_boot_matrix_tests},
+    {"capacity", &run_capacity_tests},
     {"core", &run_core_tests},
     {"layout", &run_layout_tests},
     {"gpt", &run_gpt_tests},

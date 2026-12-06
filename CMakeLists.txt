@@ -211,6 +211,8 @@ add_executable(booteable_tests
     tests/main.cpp
     tests/test_validation.cpp
     tests/test_fake_controller.cpp
+    tests/test_boot_matrix.cpp
+    tests/test_capacity.cpp
     tests/test_core.cpp
     tests/test_layout.cpp
     tests/test_gpt.cpp
@@ -233,6 +235,8 @@ booteable_warnings(booteable_tests)
 set(BOOTEABLE_TEST_SUITES
     validation
     fake_controller
+    boot_matrix
+    capacity
     core
     layout
     gpt

@@ -1,12 +1,12 @@
 # Parte 2 · Preparador de medios USB booteables
 
-Estado: **diseño cerrado, implementación pendiente**.
+Estado: **contratos y validación implementados (WP8); resto pendiente**.
 Alcance: **FAT32 + FAT16**, sin exFAT ni perfil Windows específico.
 
 Este directorio contiene la documentación de la segunda parte de la asignatura.
 La parte 1 quedó cerrada con el tag anotado **`entrega-p1`** y conserva su
-documentación en `docs/p1/`. La parte 2 se desarrolla sobre la rama `p2` sin
-reescribir ese estado.
+documentación en `docs/p1/`. La parte 2 se desarrolla sobre una rama de trabajo
+sin reescribir ese estado.
 
 ## Relación con la parte 1
 
@@ -67,7 +67,7 @@ reconocida, pero no la inspecciona ni configura su arranque.
 
 | Área | Estado |
 |---|---|
-| Contratos de dominio P2 | Pendiente (WP8) |
+| Contratos de dominio P2 | Implementado (WP8) |
 | Inspección de imágenes e ISO9660 | Pendiente (WP9) |
 | FAT16/FAT32 | Pendiente (WP10) |
 | MBR/GPT y constructor del medio | Pendiente (WP11) |

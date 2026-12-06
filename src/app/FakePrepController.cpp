@@ -114,16 +114,77 @@ bool FakePrepController::start(const PrepConfig& config) {
         return false;
     }
 
+    return begin_run(config.device.size_bytes, false);
+}
+
+bool FakePrepController::start_media(const MediaConfig& config) {
+    if (running_) {
+        return false;
+    }
+
+    const ValidationReport report = validate_media(config, last_image_);
+    if (!report.ok()) {
+        progress_.stage = PrepStage::Failed;
+        progress_.detail = report.issues.front().message;
+        result_ = PrepResult{};
+        result_.outcome = PrepOutcome::InvalidTarget;
+        result_.failed_stage = PrepStage::Validating;
+        result_.message = report.issues.front().message;
+        return false;
+    }
+
+    last_media_ = config;
+    has_media_ = true;
+    const CapacityEstimate capacity = estimate(config, last_image_);
+    return begin_run(capacity.ok ? capacity.required_bytes
+                                 : config.device.size_bytes,
+                     true);
+}
+
+ImageInfo FakePrepController::inspect_image(const std::string& path,
+                                            std::string& error) {
+    error.clear();
+    if (path.empty()) {
+        error = "Escribí la ruta de una imagen.";
+        return {};
+    }
+    if (last_image_.path.empty()) {
+        last_image_.path = path;
+    }
+    if (last_image_.path != path) {
+        error = "La imagen no está disponible.";
+        return {};
+    }
+    return last_image_;
+}
+
+std::vector<std::string> FakePrepController::image_candidates(
+    const std::string& directory) {
+    if (!last_image_.path.empty() && !directory.empty() &&
+        last_image_.path.rfind(directory, 0) == 0) {
+        return {last_image_.path};
+    }
+    return {};
+}
+
+void FakePrepController::set_image_info(ImageInfo image) {
+    last_image_ = std::move(image);
+}
+
+bool FakePrepController::begin_run(std::uint64_t bytes_total, bool media) {
+    media_run_ = media;
     running_ = true;
 
     if (manual_steps_) {
         progress_ = PrepProgress{};
         progress_.stage = PrepStage::Building;
         progress_.percent = wait_before_write_ ? 15 : 5;
-        progress_.bytes_total = config.device.size_bytes;
-        progress_.detail = wait_before_write_
-                               ? "Imagen lista; esperando Confirmar"
-                               : "Construyendo la imagen";
+        progress_.bytes_total = bytes_total;
+        progress_.detail =
+            wait_before_write_
+                ? (media ? "Medio listo; esperando Confirmar"
+                         : "Imagen lista; esperando Confirmar")
+                : (media ? "Construyendo el medio" : "Construyendo la imagen");
         progress_.waiting = wait_before_write_;
         waiting_ = wait_before_write_;
         result_ = PrepResult{};
@@ -150,7 +211,8 @@ bool FakePrepController::start(const PrepConfig& config) {
         return true;
     };
 
-    advance(PrepStage::Building, 10, "Construyendo la imagen");
+    advance(PrepStage::Building, 10,
+            media ? "Construyendo el medio" : "Construyendo la imagen");
     if (fail_here(PrepStage::Building)) {
         return false;
     }
@@ -162,7 +224,8 @@ bool FakePrepController::start(const PrepConfig& config) {
     if (fail_here(PrepStage::Opening)) {
         return false;
     }
-    advance(PrepStage::Writing, 60, "Escribiendo la imagen");
+    advance(PrepStage::Writing, 60,
+            media ? "Escribiendo el medio" : "Escribiendo la imagen");
     if (fail_here(PrepStage::Writing)) {
         return false;
     }
@@ -170,23 +233,27 @@ bool FakePrepController::start(const PrepConfig& config) {
     if (fail_here(PrepStage::Syncing)) {
         return false;
     }
-    advance(PrepStage::Verifying, 95, "Verificando la imagen");
+    advance(PrepStage::Verifying, 95,
+            media ? "Verificando el medio" : "Verificando la imagen");
     if (fail_here(PrepStage::Verifying)) {
         return false;
     }
 
     running_ = false;
-    progress_.bytes_done = config.device.size_bytes;
-    progress_.bytes_total = config.device.size_bytes;
-    advance(PrepStage::Done, 100, "Imagen verificada");
+    progress_.bytes_done = bytes_total;
+    progress_.bytes_total = bytes_total;
+    advance(PrepStage::Done, 100,
+            media ? "Medio verificado" : "Imagen verificada");
 
     result_ = PrepResult{};
     result_.outcome = PrepOutcome::Verified;
     result_.failed_stage = PrepStage::Idle;
-    result_.message = "La imagen se construyó, escribió y verificó (simulado).";
+    result_.message =
+        media ? "El medio se construyó, escribió y verificó (simulado)."
+              : "La imagen se construyó, escribió y verificó (simulado).";
     result_.image_sha256 = "fake-image-sha256";
     result_.device_sha256 = "fake-image-sha256";
-    result_.bytes_written = config.device.size_bytes;
+    result_.bytes_written = bytes_total;
     result_.synchronized = true;
     result_.verified = true;
     return true;
@@ -277,7 +344,8 @@ void FakePrepController::advance() {
     case PrepStage::Opening:
         progress_.stage = PrepStage::Writing;
         progress_.percent = 55;
-        progress_.detail = "Escribiendo la imagen";
+        progress_.detail =
+            media_run_ ? "Escribiendo el medio" : "Escribiendo la imagen";
         break;
     case PrepStage::Writing:
         progress_.stage = PrepStage::Syncing;
@@ -289,18 +357,23 @@ void FakePrepController::advance() {
         progress_.stage = PrepStage::Verifying;
         progress_.percent = 95;
         progress_.bytes_done = progress_.bytes_total;
-        progress_.detail = "Verificando la imagen";
+        progress_.detail =
+            media_run_ ? "Verificando el medio" : "Verificando la imagen";
         break;
     case PrepStage::Verifying:
         running_ = false;
         progress_.stage = PrepStage::Done;
         progress_.percent = 100;
         progress_.bytes_done = progress_.bytes_total;
-        progress_.detail = "Imagen verificada";
+        progress_.detail =
+            media_run_ ? "Medio verificado" : "Imagen verificada";
         result_ = PrepResult{};
         result_.outcome = PrepOutcome::Verified;
         result_.failed_stage = PrepStage::Idle;
-        result_.message = "La imagen se construyó, escribió y verificó (simulado).";
+        result_.message =
+            media_run_
+                ? "El medio se construyó, escribió y verificó (simulado)."
+                : "La imagen se construyó, escribió y verificó (simulado).";
         result_.image_sha256 = "fake-image-sha256";
         result_.device_sha256 = "fake-image-sha256";
         result_.bytes_written = progress_.bytes_total;
