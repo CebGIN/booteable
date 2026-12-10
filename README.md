@@ -56,7 +56,7 @@ headless. El flujo completo de la TUI está probado contra `FakePrepController` 
 contra el controlador real con archivos regulares; la única prueba que necesita
 hardware es P9.
 
-### Parte 2 · diseño cerrado, implementación pendiente
+### Parte 2 · WP8 y WP11 implementados, resto pendiente
 
 La documentación de la segunda parte vive en [`docs/p2/`](docs/p2/README.md).
 El alcance aprobado incluye:
@@ -70,9 +70,11 @@ El alcance aprobado incluye:
 - validación de capacidad, límite de archivos y combinaciones incompatibles;
 - confirmación, progreso, cancelación, sincronización y verificación.
 
-La implementación se planifica en los paquetes **WP8–WP16**. Las combinaciones
-no soportadas, como BIOS + GPT o una ISO sin cargador del destino, se rechazan
-con un motivo concreto antes de escribir.
+La implementación se planifica en los paquetes **WP8–WP16**. WP8 (contratos y
+validación) y WP11 (particiones, FAT interno, constructor y verificador del
+medio) están implementados; WP9, WP10 y WP12–WP16 siguen pendientes. Las
+combinaciones no soportadas, como BIOS + GPT o una ISO sin cargador del destino,
+se rechazan con un motivo concreto antes de escribir.
 
 La ruta de la **parte 1** es **UEFI x86_64** con tabla **GPT** y una **ESP
 FAT32** que contiene `\EFI\BOOT\BOOTX64.EFI`. Es la ruta que el equipo de prueba

@@ -21,6 +21,28 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 |---|---|---|---|---|
 | 2026-12-09 | `2d8cccc` | `cmake --build build` | OK, sin warnings | — |
 | 2026-12-09 | `2d8cccc` | `ctest --test-dir build -j4 --output-on-failure` | 24/24 OK (incluye QEMU/OVMF, Secure Boot y 4Kn) | 78.51 s |
+| 2026-12-10 | `49b6695` + `b49e2e3` | `cmake -S . -B build-wp11 -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp11 -j4` | OK, sin warnings | — |
+| 2026-12-10 | `b49e2e3` | `ctest --test-dir build-wp11 -j4 --output-on-failure` | 26/26 OK (incluye `partition_layout`, `media_builder`, QEMU/OVMF, Secure Boot y 4Kn) | 214.88 s |
+
+### 2.1.1 WP11
+
+| Suite | Casos | Resultado |
+|---|---|---|
+| `partition_layout` | GPT/MBR, sectores 512 y 4096, alineación a 1 MiB, GPT de respaldo, rechazos y solapamientos | OK |
+| `media_builder` | GPT+UEFI+FAT32, MBR+BIOS+FAT16, MBR+UEFI+FAT32, LFN, relectura y corrupción de MBR/GPT/FAT/archivo | OK |
+
+Comandos:
+
+```bash
+cmake -S . -B build-wp11 -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-wp11 -j4
+./build-wp11/booteable_tests partition_layout media_builder
+ctest --test-dir build-wp11 -j4 --output-on-failure
+```
+
+Los QEMU de esta corrida usan `BUILD_DIR=build-wp11` y `QEMU_TIMEOUT=60`
+inyectados por CTest; sin esos valores el `build/` fijo y el límite de 30 s
+producían falsos negativos en WSL.
 
 ### 2.2 Inspección de imágenes
 

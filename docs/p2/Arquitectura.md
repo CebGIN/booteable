@@ -1,6 +1,6 @@
 # Arquitectura · Parte 2
 
-Estado: **WP8 implementado (contratos y validación); resto pendiente**.
+Estado: **WP8 y WP11 implementados; WP9, WP10 y WP12–WP16 pendientes**.
 Documento relacionado: [`Requerimientos.md`](Requerimientos.md) · [`Matriz-compatibilidad.md`](Matriz-compatibilidad.md).
 
 ## 1. Principios
@@ -405,42 +405,60 @@ puede copiar igual.
 - nombres largos (entradas `0x0F`) con checksum;
 - nombres cortos generados y colisiones detectadas;
 - tamaños de clúster configurables;
-- formato rápido y completo;
+- formato rápido determinista: fechas fijas, orden alfabético y mismo volumen
+  ID para que dos construcciones iguales sean idénticas;
 - FAT primaria y de respaldo;
 - FSInfo en FAT32;
 - verificación de BPB, cadenas, directorios y hashes.
+
+El formato rápido es el que usa WP11. El formato completo, el ajuste de clúster
+por rendimiento y las suites específicas de WP10 quedan pendientes.
 
 Límites:
 
 - FAT32: mínimo 65 525 clústeres; archivo máximo 4 GiB − 1.
 - FAT32 no puede pasar de `0xFFFFFFFF × sector`: ~2 TiB con 512 B y ~16 TiB
   con 4096 B, aunque la cantidad de clústeres permita más.
-- El clúster no puede ser menor que el sector lógico; `fit_fat` arranca en
-  `max(512 B, sector)`.
+- El clúster no puede ser menor que el sector lógico; la elección automática
+  arranca en `max(512 B, sector)` y prueba potencias de dos.
 - FAT16: volumen máximo dependiente del clúster (hasta 4 GiB con 64 KiB);
   archivo máximo 4 GiB − 1.
-- La FAT se escribe por entrada; no se reserva el volumen completo en RAM.
+- Las dos copias de la FAT se escriben completas; no se reserva el volumen
+  completo en RAM.
 
 ## 9. Particiones
+
+`PartitionLayout` calcula una sola partición con inicio en la primera frontera
+de 1 MiB que no pise las tablas. Para GPT reserva LBA 0 (MBR protector), LBA 1
+(cabecera primaria), LBA 2..2+N-1 (entradas primarias) y el final del disco para
+las entradas y la cabecera de respaldo. Rechaza BIOS + GPT, destino híbrido y
+GPT con FAT16.
+
+```cpp
+PartitionLayoutResult compute_partition_layout(const PartitionLayoutSpec&);
+bool partition_layout_has_overlaps(const PartitionLayout&);
+```
 
 ### 9.1 MBR
 
 - Tabla de 4 entradas primarias;
 - una partición activa para BIOS;
 - tipos `0x0C` (FAT32 LBA) y `0x0E` (FAT16 LBA);
-- CHS calculado o valores conservadores;
+- CHS calculado o saturado para discos grandes;
 - firma `0x55AA`;
-- código de arranque solo cuando el cargador lo requiere.
+- código de arranque opcional; WP11 deja el MBR sin cargador y WP12 aporta el
+  sector de arranque de SYSLINUX.
 
 ### 9.2 GPT
 
 Se generaliza `GptWriter`:
 
-- MBR protector;
+- MBR protector con una entrada `0xEE`;
 - cabecera y entradas primarias;
-- cabecera y entradas de respaldo;
+- cabecera y entradas de respaldo, con la cabecera en el último LBA;
 - entrada ESP (`C12A7328-F81F-11D2-BA4B-00A0C93EC93B`);
-- entrada de datos;
+- una sola entrada de partición (ESP); no hay partición de datos en este
+  alcance;
 - BIOS Boot Partition
   (`21686148-6449-6E6F-744E-656564454649`) solo si en el futuro se implementa
   BIOS + GPT con GRUB;
@@ -502,14 +520,32 @@ No hay un provisionador Windows:
 
 `MediaVerifier` comprueba:
 
-1. MBR/GPT y CRC;
+1. MBR/GPT, firmas, CRC y coherencia entre GPT primaria y de respaldo;
 2. BPB de FAT y FSInfo;
 3. FAT y cadenas de clústeres;
 4. árbol de directorios y nombres largos;
 5. contenido y SHA-256 de cada archivo copiado;
-6. archivos de arranque y configuración;
-7. boot sector/MBR de BIOS cuando corresponde;
+6. archivos de arranque y configuración cuando WP12 los agregue;
+7. MBR y partición activa; el boot sector de BIOS queda para WP12;
 8. manifiesto del medio y hash canónico.
+
+```cpp
+MediaBuildResult build_media_image(const MediaBuildRequest&);
+class MediaVerifier {
+    bool verify(const std::filesystem::path&, const std::vector<MediaFile>&,
+                const std::string& label, ImageManifest&, std::string&) const;
+    bool verify_against(const std::filesystem::path&,
+                        const std::vector<MediaFile>&,
+                        const std::string& label, const ImageManifest&,
+                        ImageManifest&, std::string&) const;
+};
+```
+
+`MediaImageBuilder` crea el archivo disperso, escribe tablas y FAT, sincroniza,
+cierra y llama a `MediaVerifier::verify` sobre la relectura. Si la verificación
+falla, borra la imagen y devuelve un error en español. El manifiesto cubre MBR,
+GPT primaria, la partición completa y el tramo de respaldo (entradas +
+cabecera).
 
 La verificación de estructura no reemplaza la prueba de arranque; QEMU y la
 prueba física son evidencias separadas.
