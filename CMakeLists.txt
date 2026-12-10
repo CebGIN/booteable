@@ -203,6 +203,10 @@ add_library(booteable_ui STATIC
     src/ui/ConfirmScene.cpp
     src/ui/StepScene.cpp
     src/ui/ResultScene.cpp
+    src/ui/MediaApp.cpp
+    src/ui/MediaSelectionScene.cpp
+    src/ui/MediaConfirmScene.cpp
+    src/ui/MediaProgressScene.cpp
     src/ui/UiAssets.cpp
     src/ui/UiFormat.cpp
     "${UI_ASSETS_CPP}")
