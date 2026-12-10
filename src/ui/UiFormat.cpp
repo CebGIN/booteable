@@ -40,6 +40,15 @@ int stage_order(PrepStage stage) {
         return 8;
     case PrepStage::Done:
         return 9;
+    // WP13 comparte el hilo con P1: sus etapas de inspección y construcción
+    // equivalen visualmente a "Building" dentro del wizard histórico.
+    case PrepStage::Inspecting:
+    case PrepStage::Planning:
+    case PrepStage::Partitioning:
+    case PrepStage::Formatting:
+    case PrepStage::Copying:
+    case PrepStage::ConfiguringBoot:
+        return 3;
     case PrepStage::Failed:
     case PrepStage::Cancelled:
     case PrepStage::Incomplete:
@@ -122,6 +131,18 @@ std::string stage_label(PrepStage stage) {
         return "Cancelado";
     case PrepStage::Incomplete:
         return "Incompleto";
+    case PrepStage::Inspecting:
+        return "Inspeccionando la imagen";
+    case PrepStage::Planning:
+        return "Planificando el medio";
+    case PrepStage::Partitioning:
+        return "Planificando particiones y FAT";
+    case PrepStage::Formatting:
+        return "Formateando el volumen";
+    case PrepStage::Copying:
+        return "Copiando archivos";
+    case PrepStage::ConfiguringBoot:
+        return "Instalando el cargador de arranque";
     }
     return "Desconocido";
 }
@@ -338,6 +359,15 @@ WizardStep wizard_step_for_stage(PrepStage stage) {
     case PrepStage::Verifying:
     case PrepStage::Done:
         return WizardStep::Verify;
+    case PrepStage::Inspecting:
+        return WizardStep::Detect;
+    case PrepStage::Planning:
+    case PrepStage::Partitioning:
+        return WizardStep::Partition;
+    case PrepStage::Formatting:
+    case PrepStage::Copying:
+    case PrepStage::ConfiguringBoot:
+        return WizardStep::Format;
     case PrepStage::Failed:
     case PrepStage::Cancelled:
     case PrepStage::Incomplete:
