@@ -1,5 +1,6 @@
 #include "app/PrepController.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <filesystem>
 #include <string>
@@ -9,7 +10,10 @@
 #include <unistd.h>
 
 #include "EmbeddedBootImage.hpp"
+#include "app/MediaPlanner.hpp"
 #include "domain/Validation.hpp"
+#include "image/FileImageSource.hpp"
+#include "image/ImageProbe.hpp"
 
 namespace booteable {
 namespace {
@@ -88,6 +92,113 @@ void PrepController::publish_failure(PrepOutcome outcome, PrepStage stage,
     progress_.waiting = false;
 }
 
+std::function<bool()> PrepController::make_wait_before_write() {
+    return [this]() {
+        {
+            std::lock_guard<std::mutex> lock(wait_mutex_);
+            continue_requested_ = false;
+        }
+        waiting_.store(true);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            progress_.stage = PrepStage::Building;
+            progress_.waiting = true;
+            progress_.percent = 15;
+            progress_.detail = "Imagen lista; esperando Confirmar";
+        }
+
+        std::unique_lock<std::mutex> lock(wait_mutex_);
+        wait_cv_.wait(lock,
+                      [this] { return continue_requested_ || cancel_.load(); });
+
+        waiting_.store(false);
+        {
+            std::lock_guard<std::mutex> progress_lock(mutex_);
+            progress_.waiting = false;
+        }
+        return !cancel_.load();
+    };
+}
+
+std::function<void(const PrepProgress&)>
+PrepController::make_progress_callback(std::uint64_t target_bytes) {
+    return [this, target_bytes](const PrepProgress& value) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        progress_ = value;
+        progress_.waiting = false;
+        if (progress_.bytes_total == 0) {
+            progress_.bytes_total = target_bytes;
+        }
+    };
+}
+
+bool PrepController::launch(std::function<PrepResult()> work,
+                            std::uint64_t target_bytes) {
+    cancel_.store(false);
+    waiting_.store(false);
+    {
+        std::lock_guard<std::mutex> lock(wait_mutex_);
+        continue_requested_ = false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        progress_ = PrepProgress{};
+        progress_.stage = PrepStage::Validating;
+        progress_.bytes_total = target_bytes;
+        progress_.detail = "Preparando la escritura";
+        result_ = PrepResult{};
+    }
+
+    running_.store(true);
+    try {
+        worker_ = std::thread([this, work = std::move(work), target_bytes]() {
+            PrepResult result;
+            try {
+                result = work();
+            } catch (const std::exception& error) {
+                result = PrepResult{};
+                result.outcome = PrepOutcome::DeviceError;
+                result.failed_stage = PrepStage::Writing;
+                result.message =
+                    std::string("Excepción durante la preparación: ") +
+                    error.what();
+            } catch (...) {
+                result = PrepResult{};
+                result.outcome = PrepOutcome::DeviceError;
+                result.failed_stage = PrepStage::Writing;
+                result.message =
+                    "Excepción desconocida durante la preparación.";
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                result_ = result;
+                progress_.stage = terminal_stage(result.outcome);
+                progress_.detail = result.message;
+                progress_.waiting = false;
+                if (progress_.bytes_total == 0) {
+                    progress_.bytes_total = target_bytes;
+                }
+                if (result.outcome == PrepOutcome::Verified) {
+                    progress_.percent = 100;
+                    progress_.bytes_done = progress_.bytes_total;
+                } else if (progress_.bytes_done == 0) {
+                    progress_.bytes_done = result.bytes_written;
+                }
+            }
+            cancel_.store(false);
+            running_.store(false);
+        });
+    } catch (const std::exception& error) {
+        running_.store(false);
+        publish_failure(PrepOutcome::DeviceError, PrepStage::Opening,
+                        std::string("No se pudo iniciar el hilo: ") +
+                            error.what());
+        return false;
+    }
+    return true;
+}
+
 bool PrepController::start(const PrepConfig& config) {
     if (running_.load()) {
         return false;
@@ -125,108 +236,12 @@ bool PrepController::start(const PrepConfig& config) {
         return false;
     }
 
-    cancel_.store(false);
-    waiting_.store(false);
-    {
-        std::lock_guard<std::mutex> lock(wait_mutex_);
-        continue_requested_ = false;
-    }
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        progress_ = PrepProgress{};
-        progress_.stage = PrepStage::Validating;
-        progress_.bytes_total = config.device.size_bytes;
-        progress_.detail = "Preparando la escritura";
-        result_ = PrepResult{};
-    }
-
-    running_.store(true);
-    try {
-        worker_ = std::thread([this, config]() {
-            auto wait_before_write = [this]() {
-                {
-                    std::lock_guard<std::mutex> lock(wait_mutex_);
-                    continue_requested_ = false;
-                }
-                waiting_.store(true);
-                {
-                    std::lock_guard<std::mutex> lock(mutex_);
-                    progress_.stage = PrepStage::Building;
-                    progress_.waiting = true;
-                    progress_.percent = 15;
-                    progress_.detail = "Imagen lista; esperando Confirmar";
-                }
-
-                std::unique_lock<std::mutex> lock(wait_mutex_);
-                wait_cv_.wait(lock, [this] {
-                    return continue_requested_ || cancel_.load();
-                });
-
-                waiting_.store(false);
-                {
-                    std::lock_guard<std::mutex> progress_lock(mutex_);
-                    progress_.waiting = false;
-                }
-                return !cancel_.load();
-            };
-
-            PrepResult result;
-            try {
-                result = runner_.run(
-                    config, cancel_,
-                    [this, target_bytes = config.device.size_bytes](
-                        const PrepProgress& value) {
-                        std::lock_guard<std::mutex> lock(mutex_);
-                        progress_ = value;
-                        progress_.waiting = false;
-                        if (progress_.bytes_total == 0) {
-                            progress_.bytes_total = target_bytes;
-                        }
-                    },
-                    wait_before_write);
-            } catch (const std::exception& error) {
-                result = PrepResult{};
-                result.outcome = PrepOutcome::DeviceError;
-                result.failed_stage = PrepStage::Writing;
-                result.message =
-                    std::string("Excepción durante la preparación: ") +
-                    error.what();
-            } catch (...) {
-                result = PrepResult{};
-                result.outcome = PrepOutcome::DeviceError;
-                result.failed_stage = PrepStage::Writing;
-                result.message =
-                    "Excepción desconocida durante la preparación.";
-            }
-
-            {
-                std::lock_guard<std::mutex> lock(mutex_);
-                result_ = result;
-                progress_.stage = terminal_stage(result.outcome);
-                progress_.detail = result.message;
-                progress_.waiting = false;
-                if (progress_.bytes_total == 0) {
-                    progress_.bytes_total = config.device.size_bytes;
-                }
-                if (result.outcome == PrepOutcome::Verified) {
-                    progress_.percent = 100;
-                    progress_.bytes_done = progress_.bytes_total;
-                } else if (progress_.bytes_done == 0) {
-                    progress_.bytes_done = result.bytes_written;
-                }
-            }
-            cancel_.store(false);
-            running_.store(false);
-        });
-    } catch (const std::exception& error) {
-        running_.store(false);
-        publish_failure(PrepOutcome::DeviceError, PrepStage::Opening,
-                        std::string("No se pudo iniciar el hilo: ") +
-                            error.what());
-        return false;
-    }
-
-    return true;
+    auto work = [this, config, wait = make_wait_before_write()]() {
+        return runner_.run(config, cancel_,
+                           make_progress_callback(config.device.size_bytes),
+                           wait);
+    };
+    return launch(std::move(work), config.device.size_bytes);
 }
 
 void PrepController::cancel() {
@@ -329,6 +344,141 @@ bool PrepController::export_default_image(PrepConfig& config,
     }
     config.image_path = image_path;
     return true;
+}
+
+ImageInfo PrepController::inspect_image(const std::string& path,
+                                        std::string& error) {
+    error.clear();
+    if (path.empty()) {
+        error = "Escribí la ruta de una imagen.";
+        return {};
+    }
+    if (!last_image_.path.empty() && last_image_.path == path) {
+        return last_image_;
+    }
+
+    FileImageSource source;
+    if (!source.open(path, error)) {
+        error = "No se pudo abrir la imagen: " + error;
+        return {};
+    }
+    ImageInfo info;
+    std::vector<MediaFile> files;
+    const ImageProbe probe;
+    if (!probe.probe(source, info, files, error)) {
+        error = "No se pudo inspeccionar la imagen: " + error;
+        return {};
+    }
+    info.path = path;
+    last_image_ = std::move(info);
+    last_files_ = std::move(files);
+    return last_image_;
+}
+
+std::vector<std::string>
+PrepController::image_candidates(const std::string& directory) {
+    std::vector<std::string> candidates;
+    if (directory.empty()) {
+        return candidates;
+    }
+    std::error_code code;
+    if (!std::filesystem::is_directory(directory, code) || code) {
+        return candidates;
+    }
+    for (const std::filesystem::directory_entry& entry :
+         std::filesystem::directory_iterator(directory, code)) {
+        if (code) {
+            break;
+        }
+        std::error_code file_code;
+        if (entry.is_regular_file(file_code) && !file_code) {
+            candidates.push_back(entry.path().string());
+        }
+    }
+    std::sort(candidates.begin(), candidates.end());
+    return candidates;
+}
+
+bool PrepController::start_media(const MediaConfig& config) {
+    if (running_.load()) {
+        return false;
+    }
+    if (worker_.joinable()) {
+        worker_.join();
+    }
+
+    // El modo integrado conserva su camino histórico: la geometría P1 no
+    // depende de la ISO elegida y no debe rechazarse por un cargador ajeno.
+    if (config.mode == PrepMode::Builtin) {
+        PrepConfig legacy;
+        legacy.device = config.device;
+        legacy.volume_label = config.format.volume_label;
+        legacy.overwrite_confirmed = config.overwrite_confirmed;
+        return start(legacy);
+    }
+
+    if (!can_write()) {
+        publish_failure(PrepOutcome::PermissionDenied, PrepStage::Opening,
+                        write_block_reason());
+        return false;
+    }
+    if (!config.overwrite_confirmed) {
+        publish_failure(
+            PrepOutcome::InvalidTarget, PrepStage::Validating,
+            "Falta la casilla de confirmación de sobrescritura.");
+        return false;
+    }
+
+    const SafetyReport safety =
+        policy_.evaluate_for_write(config.device, source_.system_context());
+    if (safety.verdict == SafetyVerdict::Rejected) {
+        publish_failure(PrepOutcome::InvalidTarget, PrepStage::Validating,
+                        safety.reasons.empty()
+                            ? "El destino fue rechazado por la política."
+                            : safety.reasons.front());
+        return false;
+    }
+
+    ImageInfo image = last_image_;
+    std::vector<MediaFile> files = last_files_;
+    if (image.path.empty() || image.path != config.image_path) {
+        std::string error;
+        image = inspect_image(config.image_path, error);
+        files = last_files_;
+        if (!error.empty()) {
+            publish_failure(PrepOutcome::InvalidTarget, PrepStage::Validating,
+                            error);
+            return false;
+        }
+    }
+
+    const ValidationReport report = validate_media(config, image, files);
+    if (!report.ok()) {
+        publish_failure(PrepOutcome::InvalidTarget, PrepStage::Validating,
+                        report.issues.front().message);
+        return false;
+    }
+
+    MediaPlanResult planned = make_media_plan(config, image, files);
+    if (!planned.ok) {
+        const PrepOutcome outcome = !planned.plan.capacity.ok
+                                        ? PrepOutcome::InsufficientSpace
+                                        : PrepOutcome::InvalidTarget;
+        publish_failure(outcome, PrepStage::Validating, planned.error);
+        return false;
+    }
+
+    const MediaPlan plan = std::move(planned.plan);
+    const std::uint64_t target = plan.capacity.ok
+                                     ? plan.capacity.required_bytes
+                                     : config.device.size_bytes;
+    auto wait = make_wait_before_write();
+    auto work = [this, plan, wait]() {
+        return runner_.run_media(
+            plan, cancel_,
+            make_progress_callback(plan.config.device.size_bytes), wait);
+    };
+    return launch(std::move(work), target);
 }
 
 } // namespace booteable

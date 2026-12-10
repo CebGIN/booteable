@@ -4,14 +4,18 @@
 #include <cerrno>
 #include <exception>
 #include <string>
+#include <system_error>
 #include <utility>
 
 #include <unistd.h>
 
 #include "EmbeddedBootImage.hpp"
+#include "app/MediaPlanner.hpp"
 #include "device/DeviceFlasher.hpp"
+#include "device/MediaImageFlasher.hpp"
 #include "device/MountManager.hpp"
 #include "device/PosixDeviceWriter.hpp"
+#include "device/RawImageFlasher.hpp"
 #include "device/SafetyPolicy.hpp"
 #include "domain/Validation.hpp"
 
@@ -48,6 +52,18 @@ std::filesystem::path temporary_image_path() {
 
 int mapped_percent(const PrepProgress& progress) {
     switch (progress.stage) {
+    case PrepStage::Inspecting:
+        return 2;
+    case PrepStage::Planning:
+        return 4;
+    case PrepStage::Partitioning:
+        return 8;
+    case PrepStage::Formatting:
+        return 10;
+    case PrepStage::Copying:
+        return 12;
+    case PrepStage::ConfiguringBoot:
+        return 15;
     case PrepStage::Building:
         return progress.percent;
     case PrepStage::Validating:
@@ -206,6 +222,191 @@ PrepResult PrepRunner::run(
         emit(PrepStage::Failed, 0, message);
         return failure(PrepOutcome::DeviceError, PrepStage::Writing, message);
     }
+}
+
+PrepResult PrepRunner::run_media(
+    const MediaPlan& plan, const std::atomic_bool& cancel,
+    const std::function<void(const PrepProgress&)>& progress,
+    WaitBeforeWrite wait_before_write) {
+    const auto emit = [&progress](PrepStage stage, int percent,
+                                  const std::string& detail) {
+        if (!progress) {
+            return;
+        }
+        PrepProgress value;
+        value.stage = stage;
+        value.percent = percent;
+        value.detail = detail;
+        progress(value);
+    };
+    const auto forward = [&progress](const PrepProgress& value) {
+        if (!progress) {
+            return;
+        }
+        PrepProgress mapped = value;
+        mapped.percent = mapped_percent(value);
+        progress(mapped);
+    };
+
+    if (cancel.load()) {
+        return failure(PrepOutcome::Cancelled, PrepStage::Validating,
+                       "Preparación cancelada antes de empezar.");
+    }
+
+    const ValidationReport validation =
+        validate_media_config(plan.config, plan.image, plan.files);
+    if (!validation.ok()) {
+        const std::string message = validation.issues.front().message;
+        emit(PrepStage::Failed, 0, message);
+        return failure(PrepOutcome::InvalidTarget, PrepStage::Validating,
+                       message);
+    }
+
+    const SafetyPolicy policy;
+    const SafetyReport safety =
+        policy.evaluate_for_write(plan.config.device, source_.system_context());
+    if (safety.verdict == SafetyVerdict::Rejected) {
+        const std::string message =
+            safety.reasons.empty() ? "El destino fue rechazado."
+                                   : safety.reasons.front();
+        emit(PrepStage::Failed, 0, message);
+        return failure(PrepOutcome::InvalidTarget, PrepStage::Validating,
+                       message);
+    }
+
+    emit(PrepStage::Inspecting, 2, "Imagen inspeccionada y plan validado");
+
+    if (plan.config.mode == PrepMode::Builtin) {
+        PrepConfig legacy;
+        legacy.device = plan.config.device;
+        legacy.image_path = plan.config.image_path;
+        legacy.volume_label = plan.config.format.volume_label;
+        legacy.overwrite_confirmed = plan.config.overwrite_confirmed;
+        return run(legacy, cancel, progress, wait_before_write);
+    }
+
+    if (plan.config.mode == PrepMode::Raw) {
+        emit(PrepStage::Planning, 4, "Preparando la copia de la imagen");
+        std::error_code code;
+        if (plan.config.image_path.empty() ||
+            !std::filesystem::is_regular_file(plan.config.image_path, code) ||
+            code) {
+            const std::string message = "No se encontró la imagen a copiar.";
+            emit(PrepStage::Failed, 4, message);
+            return failure(PrepOutcome::BuildError, PrepStage::Validating,
+                           message);
+        }
+        const std::uint64_t size =
+            std::filesystem::file_size(plan.config.image_path, code);
+        if (code || size == 0) {
+            const std::string message = "No se pudo medir la imagen.";
+            emit(PrepStage::Failed, 4, message);
+            return failure(PrepOutcome::BuildError, PrepStage::Validating,
+                           message);
+        }
+        if (plan.image.size_bytes != 0 && size != plan.image.size_bytes) {
+            const std::string message =
+                "La imagen cambió desde que se inspeccionó.";
+            emit(PrepStage::Failed, 4, message);
+            return failure(PrepOutcome::InvalidTarget, PrepStage::Validating,
+                           message);
+        }
+        if (size > plan.config.device.size_bytes) {
+            const std::string message = "La imagen no cabe en el destino.";
+            emit(PrepStage::Failed, 4, message);
+            return failure(PrepOutcome::InsufficientSpace, PrepStage::Validating,
+                           message);
+        }
+        if (cancel.load()) {
+            return failure(PrepOutcome::Cancelled, PrepStage::Validating,
+                           "Preparación cancelada antes de escribir.");
+        }
+        // Único punto de pausa: el archivo de origen ya está validado y la USB
+        // todavía no se abrió.
+        if (wait_before_write && !wait_before_write()) {
+            return failure(PrepOutcome::Cancelled, PrepStage::Building,
+                           "Preparación cancelada antes de escribir.");
+        }
+
+        RawFlashOptions options;
+        options.require_exact_size = plan.image.requires_exact_size;
+        options.clear_tail = plan.image.has_iso9660 ||
+                             plan.image.kind == ImageKind::IsoHybrid;
+        RawFlashCallbacks callbacks;
+        callbacks.cancel = &cancel;
+        callbacks.refresh = [this](const std::string& path) {
+            return source_.refresh(path);
+        };
+        callbacks.progress = forward;
+
+        MountManager mounts;
+        PosixDeviceWriter writer;
+        return flash_raw_image(plan.config.device, plan.config.image_path,
+                               writer, mounts, options, callbacks);
+    }
+
+    if (plan.config.mode != PrepMode::IsoExtract) {
+        return failure(PrepOutcome::InvalidTarget, PrepStage::Validating,
+                       "Modo de preparación no reconocido.");
+    }
+
+    emit(PrepStage::Planning, 4, "Planificando el medio extraído");
+    if (cancel.load()) {
+        return failure(PrepOutcome::Cancelled, PrepStage::Planning,
+                       "Preparación cancelada antes de construir el medio.");
+    }
+
+    std::filesystem::path image;
+    try {
+        image = temporary_image_path();
+    } catch (const std::exception& error) {
+        return failure(PrepOutcome::BuildError, PrepStage::Planning,
+                       std::string("No se pudo resolver el archivo temporal: ") +
+                           error.what());
+    }
+    ScopedImage scoped_image(image, true);
+
+    MediaBuildRequest request;
+    std::string error;
+    if (!make_media_build_request(plan, image, request, error)) {
+        emit(PrepStage::Failed, 4, error);
+        return failure(PrepOutcome::BuildError, PrepStage::Planning, error);
+    }
+
+    // build_media_image es síncrono: se publican las etapas que recorre antes
+    // de abrir el dispositivo para que la UI no muestre un salto silencioso.
+    emit(PrepStage::Partitioning, 8, "Planificando particiones y FAT");
+    emit(PrepStage::Formatting, 10, "Formateando el volumen");
+    emit(PrepStage::Copying, 12, "Copiando los archivos al volumen");
+    emit(PrepStage::ConfiguringBoot, 15, "Instalando el cargador de arranque");
+    const MediaBuildResult built = build_media_image(request);
+    if (!built.ok) {
+        emit(PrepStage::Failed, 8, built.error);
+        return failure(PrepOutcome::BuildError, PrepStage::Building,
+                       built.error);
+    }
+
+    if (cancel.load()) {
+        return failure(PrepOutcome::Cancelled, PrepStage::Building,
+                       "Preparación cancelada antes de escribir.");
+    }
+    if (wait_before_write && !wait_before_write()) {
+        return failure(PrepOutcome::Cancelled, PrepStage::Building,
+                       "Preparación cancelada antes de escribir.");
+    }
+
+    FlashCallbacks callbacks;
+    callbacks.cancel = &cancel;
+    callbacks.refresh = [this](const std::string& path) {
+        return source_.refresh(path);
+    };
+    callbacks.progress = forward;
+
+    MountManager mounts;
+    PosixDeviceWriter writer;
+    return flash_media_image_to_device(plan.config.device, image,
+                                       built.manifest, writer, mounts,
+                                       callbacks);
 }
 
 } // namespace booteable

@@ -102,7 +102,15 @@ enum class PrepStage {
     Done,
     Failed,
     Cancelled,
-    Incomplete
+    Incomplete,
+    // WP13. Se agregan al final para no cambiar los valores históricos. Su
+    // orden visual lo define el mapeo de progreso, no el valor del enum.
+    Inspecting,
+    Planning,
+    Partitioning,
+    Formatting,
+    Copying,
+    ConfiguringBoot
 };
 
 enum class PrepOutcome {

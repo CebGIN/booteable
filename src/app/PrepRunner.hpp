@@ -31,9 +31,9 @@ public:
         const std::function<void(const PrepProgress&)>& progress,
         WaitBeforeWrite wait_before_write = {}) = 0;
 
-    // Flujo de la parte 2. La implementación real se agrega en WP13; el valor
-    // por defecto mantiene compilando a los runners históricos y devuelve un
-    // error explícito en lugar de fingir éxito.
+    // Flujo de la parte 2: Builtin, Raw o IsoExtract. El valor por defecto
+    // mantiene compilando a los runners históricos y devuelve un error
+    // explícito en lugar de fingir éxito.
     virtual PrepResult run_media(
         const MediaPlan& plan, const std::atomic_bool& cancel,
         const std::function<void(const PrepProgress&)>& progress,
@@ -67,6 +67,11 @@ public:
 
     PrepResult run(
         const PrepConfig& config, const std::atomic_bool& cancel,
+        const std::function<void(const PrepProgress&)>& progress,
+        WaitBeforeWrite wait_before_write = {}) override;
+
+    PrepResult run_media(
+        const MediaPlan& plan, const std::atomic_bool& cancel,
         const std::function<void(const PrepProgress&)>& progress,
         WaitBeforeWrite wait_before_write = {}) override;
 

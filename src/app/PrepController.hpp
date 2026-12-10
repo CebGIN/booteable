@@ -58,11 +58,22 @@ public:
                               std::string& error,
                               ExportGeometry geometry) override;
 
+    // WP13. Inspección y flujo de medios de la parte 2 sobre el mismo hilo y
+    // la misma pausa que el modo integrado.
+    ImageInfo inspect_image(const std::string& path, std::string& error) override;
+    std::vector<std::string> image_candidates(
+        const std::string& directory) override;
+    bool start_media(const MediaConfig& config) override;
+
     static bool default_can_write();
 
 private:
     void publish_failure(PrepOutcome outcome, PrepStage stage,
                          const std::string& message);
+    std::function<bool()> make_wait_before_write();
+    std::function<void(const PrepProgress&)> make_progress_callback(
+        std::uint64_t target_bytes);
+    bool launch(std::function<PrepResult()> work, std::uint64_t target_bytes);
 
     IBlockDeviceSource& source_;
     IPrepRunner& runner_;
@@ -82,6 +93,11 @@ private:
     mutable std::mutex mutex_;
     PrepProgress progress_;
     PrepResult result_;
+
+    // Última imagen inspeccionada. La UI muestra sus datos y el flujo de la
+    // parte 2 reutiliza sus archivos sin volver a analizar la ISO.
+    ImageInfo last_image_;
+    std::vector<MediaFile> last_files_;
 
     std::thread worker_;
 };

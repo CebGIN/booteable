@@ -202,6 +202,9 @@ Implementación:
 ### WP13 · Runner, raw y controlador
 
 **Depende de:** WP9 + WP10 + WP11 + WP12.
+**Estado:** implementado. `PrepRunner::run_media` despacha los tres modos sobre
+el mismo hilo y la misma pausa que P1; `RawImageFlasher` copia y verifica por
+SHA-256; `MediaPlanner` valida y arma el plan de extracción.
 **Objetivo:** unificar los modos y la escritura raw.
 
 Entregables:
@@ -220,6 +223,24 @@ Criterio de salida:
 - La pausa antes de escribir no toca la USB.
 - La cancelación deja `Incomplete`.
 - No quedan descriptores abiertos.
+
+Implementación:
+
+- `src/device/RawImageFlasher.{hpp,cpp}` copia la imagen en bloques de 1 MiB,
+  sincroniza, relee y compara SHA-256. Si el destino es mayor y la imagen es
+  ISO/híbrida limpia la cola; con GPT exige tamaño exacto. El escritor se
+  inyecta para probar con archivos regulares y fallos simulados.
+- `src/app/MediaPlanner.{hpp,cpp}` valida la matriz, estima capacidad y
+  comprueba el cargador antes de abrir el dispositivo.
+- `PrepRunner::run_media` despacha `Builtin` → `run`, `Raw` →
+  `RawImageFlasher` e `IsoExtract` → `MediaImageBuilder` +
+  `MediaImageFlasher` (verificación por hash de regiones, porque
+  `ImageVerifier` es específico de la imagen P1).
+  Las etapas nuevas de `PrepStage` se agregaron al final del enum y el
+  mapeo de progreso vive en el runner.
+- `PrepController` implementa `inspect_image`, `image_candidates` y
+  `start_media` reutilizando hilo, mutex, cancelación y pausa de `start`.
+- Suites: `raw_flasher` y `runner_media`.
 
 ### WP14 · UI simple
 
