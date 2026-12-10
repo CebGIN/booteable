@@ -98,6 +98,27 @@ La UI simple se abre con `./build/booteable --p2`. El runner real de WP13 atiend
 `start_media`; las suites de WP14 usan `FakePrepController` para probar la UI sin
 hardware. La entrada por defecto conserva el wizard de la parte 1.
 
+### 2.1.4 WP13 y WP15
+
+| Suite | Casos | Resultado |
+|---|---|---|
+| `raw_flasher` | Copia SHA-256, cola, corrupción, cancelación, tamaño exacto y `ENODEV` | Pendiente de corrida canónica en WSL |
+| `runner_media` | Despacho de modos, pausa sin escritura y extracción verificada | Pendiente de corrida canónica en WSL |
+| `prep_controller_p2` | Controlador con runner inyectado: despacho, pausa, cancelación e inspección | Pendiente de corrida canónica en WSL |
+| `prepare_cli` | Matriz, raw, rechazos, corrupción del cargador y determinismo | Pendiente de corrida canónica en WSL |
+
+Comandos:
+
+```bash
+cmake -S . -B build && cmake --build build -j4
+ctest --test-dir build -R 'raw_flasher|runner_media|prep_controller_p2|prepare_cli' \
+  --output-on-failure
+ctest --test-dir build -j4 --output-on-failure
+```
+
+La corrida canónica de estas suites se completa en WSL antes del tag
+`entrega-p2` y se registra en la sección 2.6.
+
 ### 2.2 Inspección de imágenes
 
 | Imagen | Tamaño | Tipo | BIOS | UEFI | Resultado |

@@ -29,10 +29,12 @@ Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
 | `media_builder` | integración | Construir, verificar y corromper un medio extraído |
 | `media_verifier` | integración | Cubierta dentro de `media_builder`; suite separada pendiente |
 | `boot_provisioner` | unitaria/integración | Plan UEFI y SYSLINUX, parches de `ldlinux.sys`, MBR/VBR y rechazos |
-| `raw_flash` | integración | Copia, sync, SHA-256, corrupción, desconexión |
+| `raw_flasher` | integración | Copia, sync, SHA-256, cola, corrupción, cancelación y desconexión |
+| `runner_media` | integración | Despacho de los tres modos, pausa y extracción real |
 | `boot_matrix` | unitaria | Matriz de compatibilidad y mensajes |
 | `capacity` | unitaria | Espacio, overhead y archivos demasiado grandes |
 | `prep_controller_p2` | integración | Hilos, pausa, cancelación y modos |
+| `prepare_cli` | integración | Matriz y rechazos del CLI `prepare` sin root ni USB |
 | `ui_flow_p2` | unitaria | Pantallas, opciones dinámicas y confirmación |
 | `ui_scene_p2` | unitaria | Layouts 80×24 y 120×40 |
 | `media_cli` | integración | Rechazos de `media` y extracción UEFI real |
@@ -85,6 +87,44 @@ USB. WP11 agrega `partition_layout` y `media_builder`; este último usa el
 - una ISO sin cargador se rechaza y no deja archivo de salida;
 - BIOS + GPT se rechaza y no deja archivo de salida;
 - una ISO con `BOOTX64.EFI` se extrae a GPT/FAT32 y la raíz contiene `EFI`.
+
+### 2.3 Cobertura de WP13
+
+`raw_flasher`:
+
+- copia y relectura con SHA-256 idéntico sobre un archivo regular;
+- limpieza de la cola cuando el destino es mayor que la imagen;
+- un byte alterado produce `VerificationFailed`;
+- cancelación a mitad de escritura deja `Incomplete`;
+- imagen mayor que el destino y tamaño exacto requerido se rechazan sin abrir;
+- `ENODEV` a mitad de escritura produce `Disconnected`.
+
+`runner_media`:
+
+- `Raw` copia y verifica; `IsoExtract` construye, escribe y verifica por hashes
+  de regiones;
+- la pausa antes de abrir no toca el destino;
+- un plan inválido se rechaza en `Validating` sin escribir.
+
+### 2.4 Cobertura de WP15
+
+`prep_controller_p2`:
+
+- `start_media` despacha el plan al runner; `Builtin` conserva el flujo P1;
+- validación fallida no inicia el hilo;
+- la pausa expone `waiting_for_continue()` y `continue_preparation()`;
+- cancelar en la pausa da `Cancelled`; una escritura interrumpida da
+  `Incomplete`;
+- `inspect_image` e `image_candidates` entregan datos sin tocar hardware.
+
+`prepare_cli`:
+
+- cuatro combinaciones válidas de extracción sobre archivos regulares;
+- raw sobre archivo regular con comparación byte a byte;
+- rechazo de BIOS + GPT, ISO sin cargador, imagen mayor que el destino y
+  falta de `--yes`, sin crear salida;
+- corrupción del cargador en la ISO se rechaza antes de escribir;
+- dos preparaciones iguales producen el mismo hash.
 
 ## 3. Pruebas QEMU
 
@@ -142,19 +182,19 @@ Reglas:
 |---|---|
 | RF-P2-01 | `safety_policy`, `ui_flow_p2` |
 | RF-P2-02 | `image_probe`, `iso9660`, `el_torito` |
-| RF-P2-03 | `boot_matrix`, `prep_controller_p2` |
+| RF-P2-03 | `boot_matrix`, `prep_controller_p2`, `prepare_cli` |
 | RF-P2-04 | `partition_layout`, `boot_matrix` |
 | RF-P2-05 | `boot_matrix`, `qemu_boot_*` |
 | RF-P2-06 | `fat16`, `fat32_generic` |
 | RF-P2-07 | `fat16`, `fat32_generic` |
-| RF-P2-08 | `boot_matrix`, `capacity`, `ui_flow_p2` |
+| RF-P2-08 | `boot_matrix`, `capacity`, `ui_flow_p2`, `prepare_cli` |
 | RF-P2-09 | `capacity` |
 | RF-P2-10 | `ui_flow_p2`, `ui_scene_p2` |
-| RF-P2-11 | `media_builder`, `raw_flash` |
+| RF-P2-11 | `media_builder`, `raw_flasher`, `runner_media`, `prepare_cli` |
 | RF-P2-12 | `prep_controller_p2`, `ui_flow_p2` |
 | RF-P2-13 | `prep_controller_p2`, `raw_flash` |
-| RF-P2-14 | `media_verifier`, `raw_flash` |
-| RF-P2-15 | `boot_matrix`, `prep_controller_p2` |
+| RF-P2-14 | `media_verifier`, `raw_flasher`, `runner_media`, `prepare_cli` |
+| RF-P2-15 | `boot_matrix`, `prep_controller_p2`, `prepare_cli` |
 | RF-P2-16 | `qemu_boot_*`, `Prueba-fisica.md` |
 
 ## 6. Comandos
@@ -168,7 +208,9 @@ ctest --test-dir build -j4 --output-on-failure
 ./build/booteable_tests media_builder
 ./build/booteable_tests image_probe
 ./build/booteable_tests fat32_generic
-./build/booteable_tests raw_flash
+./build/booteable_tests raw_flasher
+./build/booteable_tests runner_media
+./build/booteable_tests prep_controller_p2
 
 # WP10
 ./build/booteable_tests file_tree
@@ -181,6 +223,8 @@ python3 tools/make-test-iso.py --output build/test-linux.iso
 ./build/booteable-image prepare --device build/usb.img \
   --image build/test-linux.iso --mode iso --scheme mbr \
   --boot uefi --fs fat32 --yes
+bash tools/test-prepare-cli.sh ./build/booteable-image python3 build
+ctest --test-dir build -R prepare_cli --output-on-failure
 ```
 
 ## 7. Criterios transversales
