@@ -1,6 +1,6 @@
 # Parte 2 · Preparador de medios USB booteables
 
-Estado: **contratos y validación implementados (WP8); resto pendiente**.
+Estado: **WP8 y WP10 implementados; resto pendiente**.
 Alcance: **FAT32 + FAT16**, sin exFAT ni perfil Windows específico.
 
 Este directorio contiene la documentación de la segunda parte de la asignatura.
@@ -69,7 +69,7 @@ reconocida, pero no la inspecciona ni configura su arranque.
 |---|---|
 | Contratos de dominio P2 | Implementado (WP8) |
 | Inspección de imágenes e ISO9660 | Pendiente (WP9) |
-| FAT16/FAT32 | Pendiente (WP10) |
+| FAT16/FAT32 | Implementado (WP10) |
 | MBR/GPT y constructor del medio | Pendiente (WP11) |
 | Arranque UEFI y SYSLINUX BIOS | Pendiente (WP12) |
 | Runner, raw y controlador | Pendiente (WP13) |
@@ -79,3 +79,8 @@ reconocida, pero no la inspecciona ni configura su arranque.
 
 La documentación se escribió antes de implementar para fijar el alcance y evitar
 que la UI o las pruebas inventen reglas que el dominio no valida.
+
+WP10 vive en `src/fs/`: `FileTree` normaliza rutas y nombres 8.3/LFN,
+`FatLayout` calcula y planifica la geometría, `FatBuilder` escribe BPB, FAT,
+directorios y datos, y `FsVerifier` relee el volumen. Las pruebas no dependen de
+ISOs ni de hardware: usan archivos temporales y `fsck.vfat` es opcional.
