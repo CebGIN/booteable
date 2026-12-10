@@ -26,8 +26,8 @@ Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
 | `file_tree` | unitaria | Nombres, colisiones, rutas inválidas |
 | `fsck_fat` | opcional | `fsck.vfat -n` sobre fixtures FAT16/FAT32; se salta con 77 si falta |
 | `partition_layout` | unitaria | MBR/GPT, alineación, solapamientos, tamaños |
-| `media_builder` | integración | Construir y verificar un medio extraído |
-| `media_verifier` | integración | Corrupción de MBR/GPT/FAT/archivos |
+| `media_builder` | integración | Construir, verificar y corromper un medio extraído |
+| `media_verifier` | integración | Cubierta dentro de `media_builder`; suite separada pendiente |
 | `raw_flash` | integración | Copia, sync, SHA-256, corrupción, desconexión |
 | `syslinux_boot` | integración | Instalación en FAT16/FAT32 y MBR |
 | `boot_matrix` | unitaria | Matriz de compatibilidad y mensajes |
@@ -40,7 +40,30 @@ Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
 Implementadas en WP10: `file_tree`, `fat16` y `fat32_generic`. La suite
 `fsck_fat` genera fixtures deterministas con `booteable_tests
 --emit-fat-fixtures` y las pasa por `fsck.vfat -n`; no depende de red, root ni
-USB.
+USB. WP11 agrega `partition_layout` y `media_builder`; este último usa el
+`FatBuilder`/`FatLayout` de WP10 y `MediaVerifier` para releer el medio.
+
+### 2.1 Cobertura de WP11
+
+`partition_layout`:
+
+- GPT + UEFI con sector 512: LBA de la partición, tablas primarias y de
+  respaldo, alineación a 1 MiB;
+- MBR + BIOS con FAT16: partición activa, tipo `0x0E` y geometría;
+- MBR + UEFI con FAT32: tipo `0x0C`;
+- GPT con sector 4096: entradas y alineación;
+- rechazo de BIOS + GPT, destino híbrido, GPT + FAT16 y medios inválidos;
+- detección de solapamientos entre particiones y con las tablas GPT.
+
+`media_builder`:
+
+- construye un medio GPT + UEFI + FAT32 con archivos y LFN;
+- construye un medio MBR + BIOS + FAT16 y otro MBR + UEFI + FAT32;
+- relee y verifica MBR, GPT primaria y de respaldo, BPB, FAT, FSInfo, árbol de
+  directorios, SHA-256 de archivos y manifiesto;
+- altera un byte en MBR, GPT primaria, GPT de respaldo, FAT y contenido de un
+  archivo, y exige que la verificación falle;
+- comprueba que las combinaciones rechazadas no dejan archivo de salida.
 
 ## 3. Pruebas QEMU
 
@@ -58,6 +81,9 @@ Reglas:
 - SeaBIOS suele estar disponible con QEMU; si falta, salir con 77.
 - No descargar ISOs en CTest.
 - Las pruebas con ISOs reales son opcionales y manuales.
+- Las suites QEMU usan `BUILD_DIR` del build activo, no un `build/` fijo.
+- En WSL el arranque OVMF puede superar 30 s; CTest define `QEMU_TIMEOUT=60`
+  y `test-qemu-image.sh` respeta esa variable.
 
 ## 4. Fixtures
 
@@ -110,6 +136,8 @@ cmake -S . -B build
 cmake --build build
 ctest --test-dir build -j4 --output-on-failure
 
+./build/booteable_tests partition_layout
+./build/booteable_tests media_builder
 ./build/booteable_tests image_probe
 ./build/booteable_tests fat32_generic
 ./build/booteable_tests raw_flash

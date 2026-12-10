@@ -112,6 +112,8 @@ Criterio de salida:
 ### WP11 · Particiones y constructor del medio
 
 **Depende de:** WP8 + WP10.
+**Estado:** implementado. La construcción del volumen usa el `FatBuilder` de
+WP10; no queda una segunda implementación de FAT en el árbol.
 **Objetivo:** construir una imagen extraída completa con una sola partición.
 
 Entregables:
@@ -136,6 +138,21 @@ Criterio de salida:
 - Un byte alterado en MBR, GPT, FAT o archivo hace fallar la verificación.
 - La GPT de respaldo queda en el último LBA.
 - BIOS + GPT se rechaza.
+
+Implementación:
+
+- `src/partition/PartitionLayout.{hpp,cpp}` calcula la geometría alineada a
+  1 MiB y rechaza BIOS + GPT y GPT con FAT16.
+- `src/partition/MbrWriter.{hpp,cpp}` escribe el MBR clásico con la partición
+  activa; `src/partition/GptWriter.{hpp,cpp}` arma el MBR protector, la GPT
+  primaria y la GPT de respaldo.
+- `src/fs/FatBuilder.{hpp,cpp}` y `src/fs/FatLayout.{hpp,cpp}` son los de WP10;
+  WP11 los usa para escribir el volumen FAT16/FAT32 dentro de la partición.
+- `src/image/MediaImageBuilder.{hpp,cpp}` construye el archivo disperso,
+  sincroniza, cierra y lo relee.
+- `src/image/MediaVerifier.{hpp,cpp}` valida MBR/GPT, BPB, FAT, árbol de
+  directorios, archivos y manifiesto.
+- Suites: `partition_layout` y `media_builder`.
 
 ### WP12 · Arranque
 

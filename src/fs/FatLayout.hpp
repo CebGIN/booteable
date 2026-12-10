@@ -61,6 +61,11 @@ struct FatVolumePlan {
 bool compute_fat_geometry(const FatVolumeSpec& spec, FatVolumeInfo& info,
                           std::string& error);
 
+// Valida una etiqueta de volumen FAT: 1..11 caracteres, ASCII imprimible en
+// mayúsculas y sin caracteres reservados. La usan el constructor del medio y
+// las pruebas antes de crear la imagen.
+bool validate_fat_label(const std::string& label, std::string& error);
+
 /*
     Valida el árbol, elige el tamaño de clúster y asigna clústeres contiguos a
     directorios y archivos. No escribe nada. El plan resultante se usa para

@@ -342,6 +342,10 @@ std::uint64_t sum_file_bytes(const FileTreeNode& node, bool& ok) {
 
 } // namespace
 
+bool validate_fat_label(const std::string& label, std::string& error) {
+    return validate_label(label, error);
+}
+
 bool compute_fat_geometry(const FatVolumeSpec& spec, FatVolumeInfo& info,
                           std::string& error) {
     error.clear();

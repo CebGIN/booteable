@@ -1,6 +1,6 @@
 # Parte 2 · Preparador de medios USB booteables
 
-Estado: **WP8 y WP10 implementados; resto pendiente**.
+Estado: **WP8, WP9, WP10 y WP11 implementados; WP12–WP16 pendientes**.
 Alcance: **FAT32 + FAT16**, sin exFAT ni perfil Windows específico.
 
 Este directorio contiene la documentación de la segunda parte de la asignatura.
@@ -68,14 +68,19 @@ reconocida, pero no la inspecciona ni configura su arranque.
 | Área | Estado |
 |---|---|
 | Contratos de dominio P2 | Implementado (WP8) |
-| Inspección de imágenes e ISO9660 | Pendiente (WP9) |
+| Inspección de imágenes e ISO9660 | Implementado (WP9) |
 | FAT16/FAT32 | Implementado (WP10) |
-| MBR/GPT y constructor del medio | Pendiente (WP11) |
+| MBR/GPT y constructor del medio | Implementado (WP11) |
 | Arranque UEFI y SYSLINUX BIOS | Pendiente (WP12) |
 | Runner, raw y controlador | Pendiente (WP13) |
 | UI simple | Pendiente (WP14) |
 | Pruebas, fixtures y CLI mínimo | Pendiente (WP15) |
 | Integración y entrega | Pendiente (WP16) |
+
+WP11 agrega `PartitionLayout`, `MbrWriter`, `GptWriter`, `MediaImageBuilder` y
+`MediaVerifier` para construir y releer una imagen extraída completa. La
+construcción del volumen usa el `FatBuilder`/`FatLayout` de WP10; no hay una
+segunda implementación de FAT en el árbol integrado.
 
 La documentación se escribió antes de implementar para fijar el alcance y evitar
 que la UI o las pruebas inventen reglas que el dominio no valida.
