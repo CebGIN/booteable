@@ -21,6 +21,8 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 |---|---|---|---|---|
 | 2026-12-09 | `2d8cccc` | `cmake --build build` | OK, sin warnings | — |
 | 2026-12-09 | `2d8cccc` | `ctest --test-dir build -j4 --output-on-failure` | 24/24 OK (incluye QEMU/OVMF, Secure Boot y 4Kn) | 78.51 s |
+| 2026-12-10 | `dcaff7d` | `cmake --build build` | OK, sin warnings | — |
+| 2026-12-10 | `dcaff7d` | `ctest --test-dir build -j4 --output-on-failure` | 28/28 OK (incluye `file_tree`, `fat16`, `fat32_generic`, `fsck_fat`, QEMU/OVMF, Secure Boot y 4Kn) | 78.03 s |
 
 ### 2.2 Inspección de imágenes
 
@@ -57,6 +59,26 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 | P2-F08 Cancelación | | | | |
 | P2-F09 Desconexión | | | | |
 
+### 2.6 Fixtures FAT (WP10)
+
+Generadas con `./build/booteable_tests --emit-fat-fixtures build/fat-fixtures`.
+Las fixtures son deterministas y no se versionan.
+
+| Fixture | FS | Tamaño | SHA-256 | `fsck.vfat -n` |
+|---|---|---|---|---|
+| `build/fat-fixtures/fat16.img` | FAT16 | 4 MiB | `a3e20201097607c6d6afcf3e8f62d344304b03d859c109fb0c1340f6f8815fdb` | 0 errores |
+| `build/fat-fixtures/fat32.img` | FAT32 | 40 MiB | `455fa24a63d51d7ef2f990f9b84e019561030c1ea7b6174ec51ea629254b0e67` | 0 errores |
+
+Salida de referencia:
+
+```text
+$ fsck.vfat -n build/fat-fixtures/fat16.img
+build/fat-fixtures/fat16.img: 9 files, 10/8064 clusters
+
+$ fsck.vfat -n build/fat-fixtures/fat32.img
+build/fat-fixtures/fat32.img: 9 files, 11/80628 clusters
+```
+
 ## 3. Plantilla de salida
 
 ```text
@@ -81,8 +103,8 @@ $ ./build/booteable-image prepare --device build/usb.img \
 ## 5. Pendientes
 
 - [ ] Completar baseline P1.
-- [ ] Ejecutar build y CTest P2.
-- [ ] Generar fixtures.
+- [x] Ejecutar build y CTest P2 (WP10: 28/28, 78.03 s).
+- [x] Generar fixtures FAT16/FAT32 y comprobarlas con `fsck.vfat -n`.
 - [ ] Ejecutar QEMU UEFI.
 - [ ] Ejecutar QEMU BIOS.
 - [ ] Probar ISO Linux extraída en UEFI.

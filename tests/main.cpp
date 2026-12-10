@@ -4,6 +4,8 @@
 
 #include "TestHarness.hpp"
 
+bool emit_fat_fixtures(const std::string& directory);
+
 void run_validation_tests();
 void run_fake_controller_tests();
 void run_boot_matrix_tests();
@@ -12,6 +14,9 @@ void run_core_tests();
 void run_layout_tests();
 void run_gpt_tests();
 void run_fat32_tests();
+void run_file_tree_tests();
+void run_fat16_tests();
+void run_fat32_generic_tests();
 void run_image_roundtrip_tests();
 void run_safety_policy_tests();
 void run_sysfs_source_tests();
@@ -47,6 +52,9 @@ const Suite kSuites[] = {
     {"layout", &run_layout_tests},
     {"gpt", &run_gpt_tests},
     {"fat32", &run_fat32_tests},
+    {"file_tree", &run_file_tree_tests},
+    {"fat16", &run_fat16_tests},
+    {"fat32_generic", &run_fat32_generic_tests},
     {"image_roundtrip", &run_image_roundtrip_tests},
     {"safety_policy", &run_safety_policy_tests},
     {"sysfs_source", &run_sysfs_source_tests},
@@ -77,6 +85,10 @@ const Suite* find_suite(const std::string& name) {
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--emit-fat-fixtures") {
+        return emit_fat_fixtures(argv[2]) ? 0 : 1;
+    }
+
     std::vector<const Suite*> selected;
 
     if (argc == 1) {

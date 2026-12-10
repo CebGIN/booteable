@@ -24,6 +24,7 @@ Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
 | `fat16` | unitaria | BPB, FAT, LFN, clústeres, rápido/completo |
 | `fat32_generic` | unitaria | FAT32, LFN, FSInfo, clústeres, límite 4 GiB − 1 |
 | `file_tree` | unitaria | Nombres, colisiones, rutas inválidas |
+| `fsck_fat` | opcional | `fsck.vfat -n` sobre fixtures FAT16/FAT32; se salta con 77 si falta |
 | `partition_layout` | unitaria | MBR/GPT, alineación, solapamientos, tamaños |
 | `media_builder` | integración | Construir y verificar un medio extraído |
 | `media_verifier` | integración | Corrupción de MBR/GPT/FAT/archivos |
@@ -35,6 +36,11 @@ Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
 | `ui_flow_p2` | unitaria | Pantallas, opciones dinámicas y confirmación |
 | `ui_scene_p2` | unitaria | Layouts 80×24 y 120×40 |
 | `media_cli` | integración | `inspect` y `prepare` mínimos |
+
+Implementadas en WP10: `file_tree`, `fat16` y `fat32_generic`. La suite
+`fsck_fat` genera fixtures deterministas con `booteable_tests
+--emit-fat-fixtures` y las pasa por `fsck.vfat -n`; no depende de red, root ni
+USB.
 
 ## 3. Pruebas QEMU
 
@@ -107,6 +113,12 @@ ctest --test-dir build -j4 --output-on-failure
 ./build/booteable_tests image_probe
 ./build/booteable_tests fat32_generic
 ./build/booteable_tests raw_flash
+
+# WP10
+./build/booteable_tests file_tree
+./build/booteable_tests fat16
+./build/booteable_tests fat32_generic
+ctest --test-dir build -R fsck_fat --output-on-failure
 
 python3 tools/make-test-iso.py --output build/test-linux.iso
 ./build/booteable-image inspect --image build/test-linux.iso

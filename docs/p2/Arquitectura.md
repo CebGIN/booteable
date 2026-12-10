@@ -404,11 +404,25 @@ puede copiar igual.
 - árbol de archivos y directorios con asignación contigua;
 - nombres largos (entradas `0x0F`) con checksum;
 - nombres cortos generados y colisiones detectadas;
+- UTF-8 a UTF-16 para LFN; se rechazan nombres inválidos o demasiado largos;
 - tamaños de clúster configurables;
 - formato rápido y completo;
 - FAT primaria y de respaldo;
 - FSInfo en FAT32;
 - verificación de BPB, cadenas, directorios y hashes.
+
+Decisiones de WP10:
+
+- 32 sectores reservados en ambas familias, como P1;
+- raíz fija de 512 entradas en FAT16 y raíz encadenada en FAT32;
+- el clúster automático es el menor válido y nunca menor que el sector lógico;
+- `..` de un directorio de primer nivel apunta a 0, también en FAT32;
+- el volumen ID y las fechas son fijos para que dos builds sean idénticos;
+- el formato rápido solo escribe metadatos y contenido; el completo pone a cero
+  la región de datos;
+- `FsVerifier` relee BPB, FSInfo, FAT, directorios, LFN, contenido y SHA-256;
+- `fsck.vfat -n` es una comprobación opcional de las fixtures, no parte del
+  binario de producción.
 
 Límites:
 
@@ -419,7 +433,7 @@ Límites:
   `max(512 B, sector)`.
 - FAT16: volumen máximo dependiente del clúster (hasta 4 GiB con 64 KiB);
   archivo máximo 4 GiB − 1.
-- La FAT se escribe por entrada; no se reserva el volumen completo en RAM.
+- La FAT se escribe por tramos; no se reserva el volumen completo en RAM.
 
 ## 9. Particiones
 

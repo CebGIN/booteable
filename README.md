@@ -56,7 +56,7 @@ headless. El flujo completo de la TUI está probado contra `FakePrepController` 
 contra el controlador real con archivos regulares; la única prueba que necesita
 hardware es P9.
 
-### Parte 2 · diseño cerrado, implementación pendiente
+### Parte 2 · WP8 y WP10 implementados, resto pendiente
 
 La documentación de la segunda parte vive en [`docs/p2/`](docs/p2/README.md).
 El alcance aprobado incluye:
@@ -73,6 +73,15 @@ El alcance aprobado incluye:
 La implementación se planifica en los paquetes **WP8–WP16**. Las combinaciones
 no soportadas, como BIOS + GPT o una ISO sin cargador del destino, se rechazan
 con un motivo concreto antes de escribir.
+
+**WP8** dejó los contratos y la validación de la matriz. **WP10** agrega el
+árbol de archivos y los volúmenes FAT reales: `FileTree`, `FatLayout`,
+`FatBuilder` y `FsVerifier`, con FAT16/FAT32, LFN, clúster configurable,
+formato rápido/completo, progreso, cancelación y verificación de BPB, FAT,
+directorios, contenido y SHA-256. Las suites `file_tree`, `fat16` y
+`fat32_generic` cubren el paquete; `fsck_fat` comprueba las fixtures con
+`fsck.vfat` cuando la herramienta está disponible. La inspección ISO (WP9) y
+el resto de la parte 2 siguen pendientes.
 
 La ruta de la **parte 1** es **UEFI x86_64** con tabla **GPT** y una **ESP
 FAT32** que contiene `\EFI\BOOT\BOOTX64.EFI`. Es la ruta que el equipo de prueba
