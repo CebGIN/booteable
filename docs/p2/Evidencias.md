@@ -19,8 +19,8 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 
 | Fecha | Commit | Comando | Resultado | Tiempo |
 |---|---|---|---|---|
-| | | `cmake --build build` | | |
-| | | `ctest --test-dir build -j4 --output-on-failure` | | |
+| 2026-12-09 | `2d8cccc` | `cmake --build build` | OK, sin warnings | — |
+| 2026-12-09 | `2d8cccc` | `ctest --test-dir build -j4 --output-on-failure` | 24/24 OK (incluye QEMU/OVMF, Secure Boot y 4Kn) | 78.51 s |
 
 ### 2.2 Inspección de imágenes
 

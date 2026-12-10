@@ -1,5 +1,7 @@
 #include "app/FakePrepController.hpp"
 
+#include <cstddef>
+
 #include "domain/Validation.hpp"
 #include "TestHarness.hpp"
 
@@ -155,5 +157,28 @@ void run_fake_controller_tests() {
         CHECK(media_controller.result().verified);
         CHECK(media_controller.has_media());
         CHECK_EQ(media_controller.last_media().mode, PrepMode::IsoExtract);
+    }
+
+    {
+        // Los candidatos se comparan por componentes de ruta, no por prefijos
+        // de texto: /media/usb2 no es un hijo de /media/usb.
+        FakePrepController controller;
+        ImageInfo image;
+        image.path = "/media/usb/test.iso";
+        controller.set_image_info(image);
+
+        const auto direct = controller.image_candidates("/media/usb");
+        CHECK_EQ(direct.size(), static_cast<std::size_t>(1));
+        CHECK_EQ(direct.front(), std::string("/media/usb/test.iso"));
+        CHECK_EQ(controller.image_candidates("/media/usb/").size(),
+                 static_cast<std::size_t>(1));
+        CHECK(controller.image_candidates("/media/usb2").empty());
+        CHECK(controller.image_candidates("/media").empty());
+        CHECK(controller.image_candidates("").empty());
+
+        ImageInfo nested;
+        nested.path = "/media/usb/sub/test.iso";
+        controller.set_image_info(nested);
+        CHECK(controller.image_candidates("/media/usb").empty());
     }
 }

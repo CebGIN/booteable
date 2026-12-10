@@ -2,16 +2,24 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iomanip>
+#include <limits>
+#include <sstream>
 #include <string>
 
 namespace booteable {
 namespace {
 
-constexpr std::uint64_t kAlignmentBytes = kMib;      // ESP/partición alineada a 1 MiB
 constexpr std::uint64_t kGptEntriesBytes = 128ull * 128ull;
+// Reservas del estimador de capacidad. La partición empieza alineada a
+// kMediaAlignmentBytes; dentro del volumen FAT se reservan metadatos, el
+// cargador/configuración y un margen de seguridad. El constructor definitivo
+// recalcula la geometría, pero el plan debe rechazar destinos imposibles antes
+// de escribir nada.
 constexpr std::uint64_t kFatMetadataReserve = 1ull * kMib;
+constexpr std::uint64_t kBootConfigReserve = 1ull * kMib;
+constexpr std::uint64_t kSafetyMarginBytes = 1ull * kMib;
 constexpr std::uint64_t kFileEntryBytes = 512;
-constexpr std::uint64_t kFat32MaxClusters = 0x0FFFFFF5ull;
 
 constexpr const char* kBiosGptMessage =
     "BIOS con GPT requiere BIOS Boot Partition y un cargador GRUB; elegí MBR.";
@@ -28,8 +36,11 @@ constexpr const char* kExactGptMessage =
     "La imagen GPT exige un destino del mismo tamaño.";
 constexpr const char* kFat16TooLargeMessage =
     "El volumen no entra en FAT16; elegí FAT32.";
+constexpr const char* kFat32TooLargeMessage = "El volumen no entra en FAT32.";
 constexpr const char* kClusterMessage =
     "El clúster debe ser una potencia de dos entre 512 B y 64 KiB.";
+constexpr const char* kOverflowMessage =
+    "La imagen es demasiado grande para calcular la capacidad.";
 
 bool is_printable_ascii(char character) {
     const unsigned char value = static_cast<unsigned char>(character);
@@ -55,6 +66,11 @@ bool is_fat_forbidden(char character) {
 
 void add_issue(ValidationReport& report, const char* field,
                const std::string& message) {
+    for (const ValidationIssue& existing : report.issues) {
+        if (existing.field == field && existing.message == message) {
+            return;
+        }
+    }
     report.issues.push_back(ValidationIssue{field, message});
 }
 
@@ -85,52 +101,41 @@ void validate_volume_label(const std::string& label, ValidationReport& report,
     }
 }
 
-std::uint64_t round_up(std::uint64_t value, std::uint64_t alignment) {
-    if (alignment == 0) {
-        return value;
-    }
-    return ((value + alignment - 1) / alignment) * alignment;
+std::string text_with_unit(double value, const char* unit) {
+    std::ostringstream stream;
+    stream << std::fixed << std::setprecision(1) << value << ' ' << unit;
+    return stream.str();
 }
 
-std::string bytes_text(std::uint64_t bytes) {
-    if (bytes == 0) {
-        return "0 B";
-    }
-    if (bytes < 1024) {
-        return std::to_string(bytes) + " B";
-    }
-    if (bytes % kMib == 0) {
-        return std::to_string(bytes / kMib) + " MiB";
-    }
-    if (bytes >= kMib) {
-        return std::to_string((bytes + kMib - 1) / kMib) + " MiB";
-    }
-    if (bytes % 1024 == 0) {
-        return std::to_string(bytes / 1024) + " KiB";
-    }
-    return std::to_string(bytes) + " B";
+std::uint64_t min_clusters(FileSystemKind fs) {
+    return fs == FileSystemKind::Fat16 ? kFat16MinClusters : kFat32MinClusters;
+}
+
+std::uint64_t max_clusters(FileSystemKind fs) {
+    return fs == FileSystemKind::Fat16 ? kFat16MaxClusters : kFat32MaxClusters;
 }
 
 std::uint64_t min_volume_bytes(FileSystemKind fs) {
-    return fs == FileSystemKind::Fat16 ? kFat16MinClusters * kMinClusterBytes
-                                       : kFat32MinClusters * kMinClusterBytes;
+    return min_clusters(fs) * static_cast<std::uint64_t>(kMinClusterBytes);
 }
 
-std::uint32_t choose_cluster_size(FileSystemKind fs,
-                                  std::uint64_t volume_bytes) {
-    for (std::uint32_t cluster = kMinClusterBytes;
-         cluster <= kMaxClusterBytes; cluster <<= 1) {
-        const std::uint64_t clusters = volume_bytes / cluster;
-        if (fs == FileSystemKind::Fat16) {
-            if (clusters >= kFat16MinClusters && clusters <= kFat16MaxClusters) {
-                return cluster;
-            }
-        } else if (clusters >= kFat32MinClusters &&
-                   clusters <= kFat32MaxClusters) {
-            return cluster;
-        }
-    }
-    return 0;
+bool cluster_count_ok(FileSystemKind fs, std::uint64_t clusters) {
+    return clusters >= min_clusters(fs) && clusters <= max_clusters(fs);
+}
+
+const char* volume_error(FileSystemKind fs) {
+    return fs == FileSystemKind::Fat16 ? kFat16TooLargeMessage
+                                       : kFat32TooLargeMessage;
+}
+
+const char* chosen_cluster_error(FileSystemKind fs) {
+    return fs == FileSystemKind::Fat16
+               ? "El clúster elegido no entra en FAT16."
+               : "El clúster elegido no entra en FAT32.";
+}
+
+std::uint16_t fat_entry_bytes(FileSystemKind fs) {
+    return fs == FileSystemKind::Fat16 ? 2u : 4u;
 }
 
 struct FatGeometry {
@@ -138,62 +143,110 @@ struct FatGeometry {
     std::uint64_t volume_bytes = 0;
 };
 
-// Aproxima el volumen FAT necesario: datos, dos tablas y una reserva para
-// metadatos/directorios. El objetivo es rechazar planes imposibles antes de
-// construir; el constructor definitivo recalcula con su propia geometría.
+// Calcula una geometría FAT que quepa en el volumen. El volumen incluye
+// reservas de metadatos, cargador/configuración y margen de seguridad, además
+// de las dos copias de la FAT. Se prueban los tamaños de clúster de menor a
+// mayor para conservar el tamaño histórico de P1 cuando sea posible.
 bool fit_fat(FileSystemKind fs, std::uint64_t payload, std::size_t file_count,
-             std::uint32_t requested_cluster, FatGeometry& geometry,
-             std::string& error) {
-    const std::uint64_t minimum = min_volume_bytes(fs);
-    const std::uint64_t entry_bytes =
-        static_cast<std::uint64_t>(file_count) * kFileEntryBytes;
-    std::uint64_t volume =
-        std::max(payload + kFatMetadataReserve + entry_bytes, minimum);
-    std::uint32_t cluster = requested_cluster;
-
-    for (int iteration = 0; iteration < 4; ++iteration) {
-        if (cluster == 0) {
-            cluster = choose_cluster_size(fs, volume);
-            if (cluster == 0) {
-                error = fs == FileSystemKind::Fat16 ? kFat16TooLargeMessage
-                                                    : "El volumen no entra en FAT32.";
-                return false;
-            }
-        }
-
-        const std::uint64_t data_bytes = payload + entry_bytes;
-        const std::uint64_t data_clusters =
-            (data_bytes + cluster - 1) / cluster;
-        const std::uint64_t fat_entries = data_clusters + 16;
-        const std::uint64_t fat_bytes =
-            fat_entries * (fs == FileSystemKind::Fat16 ? 2ull : 4ull);
-        const std::uint64_t overhead = kFatMetadataReserve + 2ull * fat_bytes;
-        std::uint64_t candidate = std::max(payload + overhead, minimum);
-        candidate = round_up(candidate, cluster);
-
-        if (candidate == volume) {
-            break;
-        }
-        volume = candidate;
-    }
-
-    const std::uint64_t clusters = volume / cluster;
-    if (fs == FileSystemKind::Fat16) {
-        if (clusters < kFat16MinClusters || clusters > kFat16MaxClusters) {
-            error = requested_cluster != 0
-                        ? "El clúster elegido no entra en FAT16."
-                        : kFat16TooLargeMessage;
-            return false;
-        }
-    } else if (clusters < kFat32MinClusters || clusters > kFat32MaxClusters) {
-        error = requested_cluster != 0
-                    ? "El clúster elegido no entra en FAT32."
-                    : "El volumen no entra en FAT32.";
+             std::uint32_t requested_cluster, std::uint32_t logical_sector,
+             FatGeometry& geometry, std::string& error) {
+    std::uint64_t entry_bytes = 0;
+    if (!checked_mul(static_cast<std::uint64_t>(file_count), kFileEntryBytes,
+                     entry_bytes)) {
+        error = kOverflowMessage;
         return false;
     }
 
-    geometry.cluster_bytes = cluster;
-    geometry.volume_bytes = volume;
+    std::uint64_t base = 0;
+    if (!checked_add(payload, entry_bytes, base) ||
+        !checked_add(base, kFatMetadataReserve, base) ||
+        !checked_add(base, kBootConfigReserve, base) ||
+        !checked_add(base, kSafetyMarginBytes, base)) {
+        error = kOverflowMessage;
+        return false;
+    }
+
+    // Un volumen FAT32 no puede superar los sectores que entran en
+    // BPB_TotSec32. Con sector de 512 B eso son ~2 TiB, aunque el máximo por
+    // cantidad de clústeres sea mayor.
+    const std::uint64_t sector =
+        std::max<std::uint64_t>(logical_sector, kMinClusterBytes);
+    const std::uint64_t sector_limit =
+        static_cast<std::uint64_t>(std::numeric_limits<std::uint32_t>::max()) *
+        sector;
+    const std::uint64_t maximum_volume =
+        std::min(max_clusters(fs) * static_cast<std::uint64_t>(kMaxClusterBytes),
+                 sector_limit);
+    if (base > maximum_volume) {
+        error = volume_error(fs);
+        return false;
+    }
+
+    const std::uint64_t minimum_volume = min_volume_bytes(fs);
+    const std::uint32_t first_cluster =
+        std::max<std::uint32_t>(kMinClusterBytes, logical_sector);
+    std::uint64_t chosen_volume = 0;
+    std::uint32_t chosen_cluster = 0;
+
+    for (std::uint32_t cluster = first_cluster;
+         cluster <= kMaxClusterBytes; cluster <<= 1) {
+        if (requested_cluster != 0 && cluster != requested_cluster) {
+            continue;
+        }
+
+        std::uint64_t volume = std::max(base, minimum_volume);
+        bool overflow = false;
+        // La FAT depende de la cantidad de clústeres y el volumen depende de la
+        // FAT. Unos pocos pasos alcanzan el punto fijo; cada paso solo agrega
+        // overhead, así que la cota es conservadora.
+        for (int pass = 0; pass < 16; ++pass) {
+            const std::uint64_t clusters = volume / cluster;
+            std::uint64_t entries = 0;
+            std::uint64_t fat_bytes = 0;
+            std::uint64_t fat_total = 0;
+            std::uint64_t candidate = 0;
+            std::uint64_t rounded = 0;
+            if (!checked_add(clusters, 16, entries) ||
+                !checked_mul(entries, fat_entry_bytes(fs), fat_bytes) ||
+                !checked_mul(fat_bytes, 2, fat_total) ||
+                !checked_add(base, fat_total, candidate) ||
+                !checked_round_up(std::max(candidate, minimum_volume), cluster,
+                                  rounded)) {
+                overflow = true;
+                break;
+            }
+            if (rounded == volume) {
+                break;
+            }
+            volume = rounded;
+        }
+
+        if (overflow) {
+            error = kOverflowMessage;
+            return false;
+        }
+        if (volume > maximum_volume) {
+            continue;
+        }
+
+        const std::uint64_t clusters = volume / cluster;
+        if (!cluster_count_ok(fs, clusters)) {
+            continue;
+        }
+
+        chosen_cluster = cluster;
+        chosen_volume = volume;
+        break;
+    }
+
+    if (chosen_cluster == 0) {
+        error = requested_cluster != 0 ? chosen_cluster_error(fs)
+                                       : volume_error(fs);
+        return false;
+    }
+
+    geometry.cluster_bytes = chosen_cluster;
+    geometry.volume_bytes = chosen_volume;
     return true;
 }
 
@@ -203,6 +256,86 @@ bool is_iso_image(const ImageInfo& image) {
 }
 
 } // namespace
+
+bool checked_add(std::uint64_t left, std::uint64_t right,
+                 std::uint64_t& out) {
+    if (left > std::numeric_limits<std::uint64_t>::max() - right) {
+        return false;
+    }
+    out = left + right;
+    return true;
+}
+
+bool checked_mul(std::uint64_t left, std::uint64_t right,
+                 std::uint64_t& out) {
+    if (left != 0 &&
+        right > std::numeric_limits<std::uint64_t>::max() / left) {
+        return false;
+    }
+    out = left * right;
+    return true;
+}
+
+bool checked_round_up(std::uint64_t value, std::uint64_t alignment,
+                      std::uint64_t& out) {
+    if (alignment == 0) {
+        out = value;
+        return true;
+    }
+    const std::uint64_t remainder = value % alignment;
+    if (remainder == 0) {
+        out = value;
+        return true;
+    }
+    return checked_add(value, alignment - remainder, out);
+}
+
+std::optional<std::uint64_t> checked_add(std::uint64_t left,
+                                         std::uint64_t right) {
+    std::uint64_t result = 0;
+    if (!checked_add(left, right, result)) {
+        return std::nullopt;
+    }
+    return result;
+}
+
+std::optional<std::uint64_t> checked_mul(std::uint64_t left,
+                                         std::uint64_t right) {
+    std::uint64_t result = 0;
+    if (!checked_mul(left, right, result)) {
+        return std::nullopt;
+    }
+    return result;
+}
+
+std::optional<std::uint64_t> checked_round_up(std::uint64_t value,
+                                              std::uint64_t alignment) {
+    std::uint64_t result = 0;
+    if (!checked_round_up(value, alignment, result)) {
+        return std::nullopt;
+    }
+    return result;
+}
+
+std::string bytes_text(std::uint64_t bytes) {
+    constexpr std::uint64_t kKib = 1024ull;
+    constexpr std::uint64_t kMibLocal = 1024ull * kKib;
+    constexpr std::uint64_t kGib = 1024ull * kMibLocal;
+
+    if (bytes >= kGib) {
+        return text_with_unit(
+            static_cast<double>(bytes) / static_cast<double>(kGib), "GiB");
+    }
+    if (bytes >= kMibLocal) {
+        return text_with_unit(
+            static_cast<double>(bytes) / static_cast<double>(kMibLocal), "MiB");
+    }
+    if (bytes >= kKib) {
+        return text_with_unit(
+            static_cast<double>(bytes) / static_cast<double>(kKib), "KiB");
+    }
+    return std::to_string(bytes) + " B";
+}
 
 bool is_supported_sector(std::uint32_t logical_sector) {
     return logical_sector == 512 || logical_sector == 4096;
@@ -275,7 +408,7 @@ ValidationReport validate_config(const PrepConfig& config) {
         const std::uint64_t total_sectors = device.size_bytes / sector;
         const std::uint64_t entry_sectors =
             (kGptEntriesBytes + sector - 1) / sector;
-        const std::uint64_t esp_first_lba = kAlignmentBytes / sector;
+        const std::uint64_t esp_first_lba = kMediaAlignmentBytes / sector;
         const std::uint64_t esp_sectors = esp_bytes / sector;
         const std::uint64_t first_usable = 2 + entry_sectors;
 
@@ -347,39 +480,23 @@ CapacityEstimate estimate(const MediaConfig& config, const ImageInfo& image,
     result.available_bytes = config.device.size_bytes;
 
     std::uint64_t payload = 0;
-    if (!files.empty()) {
-        for (const MediaFile& file : files) {
-            if (file.size_bytes > kFatMaxFileBytes) {
-                result.payload_bytes = payload;
-                result.required_bytes = payload;
-                result.max_file_bytes = kFatMaxFileBytes;
-                result.error = "El archivo '" + file.path + "' mide " +
-                               bytes_text(file.size_bytes) +
-                               " y FAT32/FAT16 admite 4 GiB − 1.";
-                return result;
-            }
-            payload += file.size_bytes;
-        }
-    } else {
-        payload = image.size_bytes;
-    }
-    result.payload_bytes = payload;
-
     if (config.mode == PrepMode::Raw) {
-        // Raw no formatea ni elige FS: el límite de archivo no aplica y el
-        // espacio requerido es exactamente la imagen.
+        // Raw copia la imagen completa: no formatea ni elige FS y el límite de
+        // archivo de FAT no aplica.
         result.max_file_bytes = 0;
+        result.payload_bytes = image.size_bytes;
         result.overhead_bytes = 0;
-        result.required_bytes = payload;
+        result.required_bytes = image.size_bytes;
         result.free_after_bytes =
-            payload < result.available_bytes ? result.available_bytes - payload
-                                             : 0;
-        if (payload == 0) {
+            image.size_bytes < result.available_bytes
+                ? result.available_bytes - image.size_bytes
+                : 0;
+        if (image.size_bytes == 0) {
             result.error = "La imagen está vacía.";
             return result;
         }
-        if (payload > result.available_bytes) {
-            result.error = "Se necesitan " + bytes_text(payload) +
+        if (image.size_bytes > result.available_bytes) {
+            result.error = "Se necesitan " + bytes_text(image.size_bytes) +
                            " y el destino tiene " +
                            bytes_text(result.available_bytes) + ".";
             return result;
@@ -389,17 +506,17 @@ CapacityEstimate estimate(const MediaConfig& config, const ImageInfo& image,
     }
 
     if (config.mode == PrepMode::Builtin) {
-        // El modo integrado usa la geometría P1; esta estimación sirve para que
-        // la UI muestre un tamaño aproximado antes de construir la imagen.
+        // El modo integrado no usa la imagen elegida: la geometría P1 depende
+        // solo del sector y del tamaño por defecto. Ignorar `image` y `files`
+        // evita rechazar (o aceptar) un destino por una ISO ajena al builtin.
         result.max_file_bytes = kFatMaxFileBytes;
-        if (payload == 0) {
-            payload = default_esp_bytes(config.device.logical_sector);
-        }
+        payload = default_esp_bytes(config.device.logical_sector);
         result.payload_bytes = payload;
         result.required_bytes = payload;
         result.free_after_bytes =
-            payload < result.available_bytes ? result.available_bytes - payload
-                                             : 0;
+            payload < result.available_bytes
+                ? result.available_bytes - payload
+                : 0;
         if (payload > result.available_bytes) {
             result.error = "Se necesitan " + bytes_text(payload) +
                            " y el destino tiene " +
@@ -411,6 +528,26 @@ CapacityEstimate estimate(const MediaConfig& config, const ImageInfo& image,
     }
 
     result.max_file_bytes = kFatMaxFileBytes;
+    if (!files.empty()) {
+        for (const MediaFile& file : files) {
+            if (file.size_bytes > kFatMaxFileBytes) {
+                result.payload_bytes = payload;
+                result.required_bytes = payload;
+                result.error = "El archivo '" + file.path + "' mide " +
+                               bytes_text(file.size_bytes) +
+                               " y FAT32/FAT16 admite 4 GiB − 1.";
+                return result;
+            }
+            if (!checked_add(payload, file.size_bytes, payload)) {
+                result.error = kOverflowMessage;
+                return result;
+            }
+        }
+    } else {
+        payload = image.size_bytes;
+    }
+    result.payload_bytes = payload;
+
     if (payload == 0) {
         result.error = "La imagen está vacía.";
         return result;
@@ -421,21 +558,26 @@ CapacityEstimate estimate(const MediaConfig& config, const ImageInfo& image,
         return result;
     }
 
+    const std::uint32_t logical_sector =
+        std::max<std::uint32_t>(config.device.logical_sector, kMinClusterBytes);
     FatGeometry geometry;
     std::string fat_error;
     if (!fit_fat(config.fs, payload, files.size(), config.format.cluster_bytes,
-                 geometry, fat_error)) {
+                 logical_sector, geometry, fat_error)) {
         result.error = fat_error;
         return result;
     }
 
-    const std::uint64_t partition_start = kMediaAlignmentBytes;
     const std::uint64_t backup_tables =
         config.scheme == PartitionScheme::Gpt ? kMediaAlignmentBytes : 0;
-    const std::uint64_t sector =
-        std::max<std::uint64_t>(config.device.logical_sector, 512);
-    const std::uint64_t required =
-        round_up(partition_start + geometry.volume_bytes + backup_tables, sector);
+    const std::uint64_t sector = logical_sector;
+    std::uint64_t required = 0;
+    if (!checked_add(kMediaAlignmentBytes, geometry.volume_bytes, required) ||
+        !checked_add(required, backup_tables, required) ||
+        !checked_round_up(required, sector, required)) {
+        result.error = kOverflowMessage;
+        return result;
+    }
 
     result.required_bytes = required;
     result.overhead_bytes = required > payload ? required - payload : 0;
@@ -454,7 +596,8 @@ CapacityEstimate estimate(const MediaConfig& config, const ImageInfo& image,
 }
 
 ValidationReport validate_media_config(const MediaConfig& config,
-                                       const ImageInfo& image) {
+                                       const ImageInfo& image,
+                                       const std::vector<MediaFile>& files) {
     ValidationReport report;
     const DeviceInfo& device = config.device;
 
@@ -477,6 +620,7 @@ ValidationReport validate_media_config(const MediaConfig& config,
 
     const std::string path =
         !image.path.empty() ? image.path : config.image_path;
+    const bool is_iso = is_iso_image(image);
 
     switch (config.mode) {
     case PrepMode::Builtin:
@@ -510,12 +654,12 @@ ValidationReport validate_media_config(const MediaConfig& config,
         }
         break;
 
-    case PrepMode::IsoExtract: {
+    case PrepMode::IsoExtract:
         if (path.empty()) {
+            // Sin ruta no hay imagen que inspeccionar: basta con pedirla. No se
+            // agrega además un motivo de image.kind duplicado.
             add_issue(report, "image_path", "Elegí una ISO para extraer.");
-        }
-
-        if (!is_iso_image(image)) {
+        } else if (!is_iso) {
             if (image.has_udf || image.kind == ImageKind::Udf) {
                 add_issue(report, "image.kind", kUdfMessage);
             } else {
@@ -536,7 +680,6 @@ ValidationReport validate_media_config(const MediaConfig& config,
         }
         break;
     }
-    }
 
     if (config.mode != PrepMode::Raw) {
         validate_volume_label(config.format.volume_label, report,
@@ -547,12 +690,18 @@ ValidationReport validate_media_config(const MediaConfig& config,
         }
     }
 
-    // Raw ya comprobó el tamaño exacto. En los demás modos el estimador
-    // concentra capacidad, límite de archivo y geometría FAT.
-    if (config.mode != PrepMode::Raw &&
+    // La capacidad se calcula solo cuando hay un destino y una imagen que
+    // estimar: sin ruta o sin una ISO válida ya hay un issue más específico y
+    // no se duplica. La lista de archivos permite aplicar el límite de 4 GiB − 1
+    // y estimar el contenido extraído en lugar del tamaño total de la ISO.
+    const bool capacity_applies =
+        device.size_bytes != 0 &&
+        (config.mode == PrepMode::Builtin ||
+         (config.mode == PrepMode::IsoExtract && !path.empty() && is_iso));
+    if (capacity_applies &&
         (config.format.cluster_bytes == 0 ||
          is_supported_cluster_size(config.format.cluster_bytes))) {
-        const CapacityEstimate capacity = estimate(config, image);
+        const CapacityEstimate capacity = estimate(config, image, files);
         if (!capacity.ok && !capacity.error.empty()) {
             add_issue(report, "capacity", capacity.error);
         }
@@ -566,35 +715,81 @@ CapabilityReport capabilities(const ImageInfo& image,
     CapabilityReport report;
     report.raw = true;
 
+    auto add_reason = [&report](const char* field, const std::string& message) {
+        for (const ValidationIssue& existing : report.reasons) {
+            if (existing.field == field && existing.message == message) {
+                return;
+            }
+        }
+        report.reasons.push_back(ValidationIssue{field, message});
+    };
+    auto add_scheme = [&report](PartitionScheme scheme) {
+        if (std::find(report.schemes.begin(), report.schemes.end(), scheme) ==
+            report.schemes.end()) {
+            report.schemes.push_back(scheme);
+        }
+    };
+    auto add_target = [&report](FirmwareTarget target) {
+        if (std::find(report.targets.begin(), report.targets.end(), target) ==
+            report.targets.end()) {
+            report.targets.push_back(target);
+        }
+    };
+    auto add_filesystem = [&report](FileSystemKind fs) {
+        if (std::find(report.filesystems.begin(), report.filesystems.end(),
+                      fs) == report.filesystems.end()) {
+            report.filesystems.push_back(fs);
+        }
+    };
+
     const bool iso = is_iso_image(image);
     report.iso_extract = iso;
     if (!iso) {
-        report.reasons.push_back(
-            ValidationIssue{"mode", image.has_udf || image.kind == ImageKind::Udf
-                                        ? kUdfMessage
-                                        : kNoIsoMessage});
+        add_reason("image.kind", image.has_udf || image.kind == ImageKind::Udf
+                                     ? kUdfMessage
+                                     : kNoIsoMessage);
         return report;
     }
 
-    if (has_boot(image.boot, BootSupport::Uefi)) {
-        report.targets.push_back(FirmwareTarget::Uefi);
+    const bool uefi_available = has_boot(image.boot, BootSupport::Uefi);
+    const bool bios_available = has_boot(image.boot, BootSupport::Bios);
+    if (uefi_available) {
+        add_target(FirmwareTarget::Uefi);
     } else {
-        report.reasons.push_back(ValidationIssue{"target", kNoUefiMessage});
+        add_reason("target", kNoUefiMessage);
     }
-    if (has_boot(image.boot, BootSupport::Bios)) {
-        report.targets.push_back(FirmwareTarget::Bios);
+    if (bios_available) {
+        add_target(FirmwareTarget::Bios);
     } else {
-        report.reasons.push_back(ValidationIssue{"target", kNoBiosMessage});
+        add_reason("target", kNoBiosMessage);
     }
 
-    // BIOS solo puede combinarse con MBR; UEFI admite ambos esquemas.
+    // Los esquemas se ofrecen según el destino elegido. Con BIOS nunca aparece
+    // GPT, aunque el destino BIOS no esté disponible: así la UI no muestra una
+    // combinación que la matriz rechaza. Si el destino aún no es viable se usa
+    // la unión de los esquemas recuperables.
     if (config.target == FirmwareTarget::Bios) {
-        report.schemes.push_back(PartitionScheme::Mbr);
-        report.reasons.push_back(
-            ValidationIssue{"scheme", kBiosGptMessage});
+        if (bios_available || uefi_available) {
+            add_scheme(PartitionScheme::Mbr);
+        }
+        if (bios_available) {
+            add_reason("scheme", kBiosGptMessage);
+        }
+    } else if (config.target == FirmwareTarget::Uefi) {
+        if (uefi_available) {
+            add_scheme(PartitionScheme::Gpt);
+            add_scheme(PartitionScheme::Mbr);
+        } else if (bios_available) {
+            add_scheme(PartitionScheme::Mbr);
+        }
     } else {
-        report.schemes.push_back(PartitionScheme::Gpt);
-        report.schemes.push_back(PartitionScheme::Mbr);
+        if (uefi_available) {
+            add_scheme(PartitionScheme::Gpt);
+            add_scheme(PartitionScheme::Mbr);
+        } else if (bios_available) {
+            add_scheme(PartitionScheme::Mbr);
+        }
+        add_reason("target", "En extracción elegí BIOS o UEFI.");
     }
 
     for (FileSystemKind fs :
@@ -604,10 +799,9 @@ CapabilityReport capabilities(const ImageInfo& image,
         probe.fs = fs;
         const CapacityEstimate capacity = estimate(probe, image);
         if (capacity.ok) {
-            report.filesystems.push_back(fs);
+            add_filesystem(fs);
         } else if (!capacity.error.empty()) {
-            report.reasons.push_back(
-                ValidationIssue{"filesystem", capacity.error});
+            add_reason("filesystem", capacity.error);
         }
     }
 

@@ -21,10 +21,12 @@ constexpr std::uint32_t kMaxVolumeLabelLength = 11;
 
 // Límites de FAT compartidos por la validación de la parte 2. FAT16 y FAT32
 // comparten el máximo de archivo; el volumen y el clúster cambian por familia.
+// FAT32 exige 65 525 clústeres como mínimo; FAT16 solo llega a 65 524.
 constexpr std::uint64_t kFatMaxFileBytes = 0xFFFFFFFFull;   // 4 GiB − 1
 constexpr std::uint64_t kFat16MinClusters = 4085;
 constexpr std::uint64_t kFat16MaxClusters = 65524;
 constexpr std::uint64_t kFat32MinClusters = 65525;
+constexpr std::uint64_t kFat32MaxClusters = 0x0FFFFFF5ull;  // límite de FAT32
 constexpr std::uint32_t kMinClusterBytes = 512;
 constexpr std::uint32_t kMaxClusterBytes = 65536;
 
@@ -33,12 +35,20 @@ constexpr std::uint32_t kMaxClusterBytes = 65536;
 constexpr std::uint64_t kMediaAlignmentBytes = kMib;
 
 // La parte 1 solo usaba UEFI/GPT/FAT32. Los enumeradores nuevos se agregan al
-// final para que los valores históricos no cambien; el comportamiento de P1 no
-// depende del valor numérico, pero mantenerlo evita sorpresas en serializaciones.
+// final para que los valores históricos no cambien (Uefi = 0, Gpt = 0,
+// Fat32 = 0). El comportamiento de P1 no depende del valor numérico, pero
+// mantenerlo evita sorpresas en serializaciones y en pruebas de compatibilidad.
 enum class PrepMode { Builtin, Raw, IsoExtract };
-enum class FirmwareTarget { Uefi, Bios, Hybrid };
-enum class PartitionScheme { Gpt, Mbr };
-enum class FileSystemKind { Fat32, Fat16 };
+enum class FirmwareTarget { Uefi = 0, Bios = 1, Hybrid = 2 };
+enum class PartitionScheme { Gpt = 0, Mbr = 1 };
+enum class FileSystemKind { Fat32 = 0, Fat16 = 1 };
+
+static_assert(static_cast<int>(FirmwareTarget::Uefi) == 0,
+              "FirmwareTarget::Uefi conserva el valor histórico de P1");
+static_assert(static_cast<int>(PartitionScheme::Gpt) == 0,
+              "PartitionScheme::Gpt conserva el valor histórico de P1");
+static_assert(static_cast<int>(FileSystemKind::Fat32) == 0,
+              "FileSystemKind::Fat32 conserva el valor histórico de P1");
 
 enum class ImageKind {
     Unknown,
