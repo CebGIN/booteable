@@ -277,7 +277,8 @@ add_executable(booteable_tests
     tests/test_ui_flow.cpp
     tests/test_ui_scene.cpp
     tests/test_partition_layout.cpp
-    tests/test_media_builder.cpp)
+    tests/test_media_builder.cpp
+    tests/test_boot_provisioner.cpp)
 target_include_directories(booteable_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(booteable_tests PRIVATE booteable_core booteable_ui)
 booteable_warnings(booteable_tests)
@@ -309,7 +310,8 @@ set(BOOTEABLE_TEST_SUITES
     ui_flow
     ui_scene
     partition_layout
-    media_builder)
+    media_builder
+    boot_provisioner)
 
 foreach(suite IN LISTS BOOTEABLE_TEST_SUITES)
     add_test(NAME test_${suite} COMMAND booteable_tests ${suite})
@@ -392,6 +394,34 @@ set_tests_properties(qemu_boot_4kn PROPERTIES
     TIMEOUT 240
     RESOURCE_LOCK qemu_ovmf
     ENVIRONMENT "BUILD_DIR=${CMAKE_BINARY_DIR};QEMU_TIMEOUT=60")
+
+# WP12: extracción de una ISO real y arranque del medio resultante.
+# Cada combinación cubre un criterio de salida del plan.
+foreach(case IN ITEMS "uefi;gpt;fat32" "uefi;mbr;fat32"
+                       "bios;mbr;fat16" "bios;mbr;fat32")
+    list(GET case 0 firmware)
+    list(GET case 1 scheme)
+    list(GET case 2 fs)
+    add_test(NAME qemu_boot_media_${firmware}_${scheme}_${fs}
+        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-qemu-boot-media.sh"
+                "$<TARGET_FILE:booteable-image>"
+                "${Python3_EXECUTABLE}"
+                "${CMAKE_BINARY_DIR}"
+                "${firmware}" "${scheme}" "${fs}")
+    set_tests_properties(qemu_boot_media_${firmware}_${scheme}_${fs} PROPERTIES
+        SKIP_RETURN_CODE 77
+        TIMEOUT 180
+        RESOURCE_LOCK qemu_ovmf
+        ENVIRONMENT "BUILD_DIR=${CMAKE_BINARY_DIR};QEMU_TIMEOUT=60")
+endforeach()
+
+# WP12: rechazos del comando `media` sin llegar a QEMU.
+add_test(NAME media_cli
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-media-cli.sh"
+            "$<TARGET_FILE:booteable-image>"
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_BINARY_DIR}")
+set_tests_properties(media_cli PROPERTIES TIMEOUT 120)
 
 # Atajo de WP5: reparte las suites entre núcleos para cumplir el presupuesto de
 # dos minutos en un equipo de cuatro núcleos.
