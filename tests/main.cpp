@@ -8,6 +8,9 @@ void run_validation_tests();
 void run_fake_controller_tests();
 void run_boot_matrix_tests();
 void run_capacity_tests();
+void run_iso9660_tests();
+void run_el_torito_tests();
+void run_image_probe_tests();
 void run_core_tests();
 void run_layout_tests();
 void run_gpt_tests();
@@ -43,6 +46,9 @@ const Suite kSuites[] = {
     {"fake_controller", &run_fake_controller_tests},
     {"boot_matrix", &run_boot_matrix_tests},
     {"capacity", &run_capacity_tests},
+    {"iso9660", &run_iso9660_tests},
+    {"el_torito", &run_el_torito_tests},
+    {"image_probe", &run_image_probe_tests},
     {"core", &run_core_tests},
     {"layout", &run_layout_tests},
     {"gpt", &run_gpt_tests},

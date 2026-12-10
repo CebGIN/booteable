@@ -110,6 +110,10 @@ add_library(booteable_core STATIC
     src/image/Fat32Writer.cpp
     src/image/BootImageBuilder.cpp
     src/image/ImageVerifier.cpp
+    src/image/FileImageSource.cpp
+    src/image/ImageProbe.cpp
+    src/iso/Iso9660.cpp
+    src/iso/ElTorito.cpp
     src/device/DeviceIdentity.cpp
     src/device/SystemContext.cpp
     src/device/SysfsBlockDeviceSource.cpp
@@ -209,10 +213,14 @@ enable_testing()
 
 add_executable(booteable_tests
     tests/main.cpp
+    tests/IsoFixture.cpp
     tests/test_validation.cpp
     tests/test_fake_controller.cpp
     tests/test_boot_matrix.cpp
     tests/test_capacity.cpp
+    tests/test_iso9660.cpp
+    tests/test_el_torito.cpp
+    tests/test_image_probe.cpp
     tests/test_core.cpp
     tests/test_layout.cpp
     tests/test_gpt.cpp
@@ -237,6 +245,9 @@ set(BOOTEABLE_TEST_SUITES
     fake_controller
     boot_matrix
     capacity
+    iso9660
+    el_torito
+    image_probe
     core
     layout
     gpt
@@ -291,6 +302,14 @@ add_test(NAME flash_cli
     COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-cli-flash.sh"
             "$<TARGET_FILE:booteable-image>")
 set_tests_properties(flash_cli PROPERTIES TIMEOUT 240)
+
+# Inspección headless de una ISO determinista y de una imagen raw.
+add_test(NAME inspect_cli
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-inspect-cli.sh"
+            "$<TARGET_FILE:booteable-image>"
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/make-test-iso.py")
+set_tests_properties(inspect_cli PROPERTIES TIMEOUT 120)
 
 # Arranque real desde la imagen GPT/FAT32 construida por el preparador.
 add_test(NAME qemu_boot_image
