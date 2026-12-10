@@ -334,8 +334,8 @@ bool write_directory(const FileTreeNode& node, bool is_root,
 
     for (const FileTreeNode& child : node.children) {
         if (child.directory &&
-            !write_directory(child, false, node.first_cluster, info, sink,
-                             error)) {
+            !write_directory(child, false, is_root ? 0 : node.first_cluster,
+                             info, sink, error)) {
             return false;
         }
     }

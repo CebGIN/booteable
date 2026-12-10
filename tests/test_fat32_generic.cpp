@@ -1,5 +1,6 @@
 #include "fs/FatLayout.hpp"
 #include "fs/FatBuilder.hpp"
+#include "fs/FsVerifier.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -69,6 +70,14 @@ booteable::FatSink make_sink(booteable::test::TempVolume& volume) {
     return [&volume](std::uint64_t offset, const void* data,
                      std::size_t length, std::string& error) {
         return volume.write(offset, data, length, error);
+    };
+}
+
+booteable::FatReader make_reader(
+    const booteable::test::TempVolume& volume) {
+    return [&volume](std::uint64_t offset, void* data, std::size_t length,
+                     std::string& error) {
+        return volume.read(offset, data, length, error);
     };
 }
 
@@ -376,7 +385,7 @@ void run_fat32_generic_tests() {
                 CHECK_EQ(dot->first_cluster, dir->first_cluster);
             }
             if (dotdot != nullptr) {
-                CHECK_EQ(dotdot->first_cluster, 2u);
+                CHECK_EQ(dotdot->first_cluster, 0u);
             }
             const booteable::test::ParsedEntry* data_entry =
                 booteable::test::find_entry(dir_entries, "data.bin");
@@ -574,5 +583,145 @@ void run_fat32_generic_tests() {
         std::vector<std::uint8_t> fsinfo(4096);
         CHECK(volume.read(4096, fsinfo.data(), fsinfo.size(), error));
         CHECK_EQ(booteable::read_le32(fsinfo.data()), 0x41615252u);
+    }
+
+    {
+        // El verificador acepta el volumen recién construido.
+        const booteable::FatVolumeSpec spec = make_spec(40ull * kMib);
+        const Fixture fixture =
+            make_fixture({{"README", 10}, {"dir/data.bin", 2000}});
+        booteable::test::TempVolume volume("booteable-wp10-fat32-verify.img");
+        std::string error;
+        CHECK(volume.create(spec.volume_bytes, error));
+        booteable::FatBuildResult built;
+        CHECK(booteable::build_fat_volume(
+            spec, fixture.tree, booteable::test::make_source(fixture.files),
+            make_sink(volume), {}, built));
+        booteable::FatVerifyReport report;
+        CHECK(booteable::verify_fat_volume(spec, fixture.tree,
+                                            make_reader(volume), report));
+        CHECK(report.ok);
+        CHECK_EQ(report.info.cluster_bytes, built.plan.info.cluster_bytes);
+        CHECK_EQ(report.info.fat_sectors, built.plan.info.fat_sectors);
+    }
+
+    {
+        // Corrupción de BPB, FSInfo, respaldo, FAT, directorio, LFN y datos.
+        const booteable::FatVolumeSpec spec = make_spec(40ull * kMib);
+        const Fixture fixture =
+            make_fixture({{"README", 10}, {"dir/data.bin", 2000},
+                          {"dir/long-file-name.txt", 700}});
+        booteable::FatVolumePlan plan;
+        std::string plan_error;
+        CHECK(booteable::plan_fat_volume(spec, fixture.tree, plan, plan_error));
+        const booteable::FileTreeNode* readme =
+            booteable::find_file_node(plan.tree, "README");
+        const booteable::FileTreeNode* dir =
+            booteable::find_file_node(plan.tree, "dir");
+        CHECK(readme != nullptr);
+        CHECK(dir != nullptr);
+        if (readme == nullptr || dir == nullptr) {
+            return;
+        }
+
+        const auto build_clean = [&spec, &fixture](
+                                     booteable::test::TempVolume& volume) {
+            std::string error;
+            if (!volume.create(spec.volume_bytes, error)) {
+                return false;
+            }
+            booteable::FatBuildResult built;
+            return booteable::build_fat_volume(
+                spec, fixture.tree,
+                booteable::test::make_source(fixture.files),
+                make_sink(volume), {}, built);
+        };
+
+        {
+            booteable::test::TempVolume volume(
+                "booteable-wp10-fat32-bad-bpb.img");
+            CHECK(build_clean(volume));
+            const std::uint8_t value = 0;
+            CHECK(volume.write(21, &value, 1, plan_error));
+            booteable::FatVerifyReport report;
+            CHECK(!booteable::verify_fat_volume(spec, fixture.tree,
+                                                 make_reader(volume), report));
+            CHECK(contains(report.error, "medio"));
+        }
+        {
+            booteable::test::TempVolume volume(
+                "booteable-wp10-fat32-bad-fsinfo.img");
+            CHECK(build_clean(volume));
+            const std::uint32_t value = 0;
+            CHECK(volume.write(512 + 488, &value, sizeof(value), plan_error));
+            booteable::FatVerifyReport report;
+            CHECK(!booteable::verify_fat_volume(spec, fixture.tree,
+                                                 make_reader(volume), report));
+            CHECK(contains(report.error, "FSInfo"));
+        }
+        {
+            booteable::test::TempVolume volume(
+                "booteable-wp10-fat32-bad-backup.img");
+            CHECK(build_clean(volume));
+            const std::uint8_t value = 0;
+            CHECK(volume.write(6ull * 512, &value, 1, plan_error));
+            booteable::FatVerifyReport report;
+            CHECK(!booteable::verify_fat_volume(spec, fixture.tree,
+                                                 make_reader(volume), report));
+            CHECK(contains(report.error, "boot sector"));
+        }
+        {
+            booteable::test::TempVolume volume(
+                "booteable-wp10-fat32-bad-fat.img");
+            CHECK(build_clean(volume));
+            const std::uint8_t value = 0;
+            CHECK(volume.write(plan.info.fat_offset + 8, &value, 1,
+                               plan_error));
+            booteable::FatVerifyReport report;
+            CHECK(!booteable::verify_fat_volume(spec, fixture.tree,
+                                                 make_reader(volume), report));
+            CHECK(!report.ok);
+        }
+        {
+            booteable::test::TempVolume volume(
+                "booteable-wp10-fat32-bad-dir.img");
+            CHECK(build_clean(volume));
+            const std::uint8_t value = 0xFF;
+            CHECK(volume.write(plan.info.data_offset + 32, &value, 1,
+                               plan_error));
+            booteable::FatVerifyReport report;
+            CHECK(!booteable::verify_fat_volume(spec, fixture.tree,
+                                                 make_reader(volume), report));
+            CHECK(!report.ok);
+        }
+        {
+            booteable::test::TempVolume volume(
+                "booteable-wp10-fat32-bad-lfn.img");
+            CHECK(build_clean(volume));
+            const std::uint8_t value = 0xFF;
+            const std::uint64_t dir_offset =
+                plan.info.data_offset +
+                (static_cast<std::uint64_t>(dir->first_cluster) - 2) * 512;
+            CHECK(volume.write(dir_offset + 3 * 32 + 13, &value, 1,
+                               plan_error));
+            booteable::FatVerifyReport report;
+            CHECK(!booteable::verify_fat_volume(spec, fixture.tree,
+                                                 make_reader(volume), report));
+            CHECK(contains(report.error, "checksum"));
+        }
+        {
+            booteable::test::TempVolume volume(
+                "booteable-wp10-fat32-bad-data.img");
+            CHECK(build_clean(volume));
+            const std::uint8_t value = 0;
+            const std::uint64_t offset =
+                plan.info.data_offset +
+                (static_cast<std::uint64_t>(readme->first_cluster) - 2) * 512;
+            CHECK(volume.write(offset, &value, 1, plan_error));
+            booteable::FatVerifyReport report;
+            CHECK(!booteable::verify_fat_volume(spec, fixture.tree,
+                                                 make_reader(volume), report));
+            CHECK(contains(report.error, "SHA-256"));
+        }
     }
 }

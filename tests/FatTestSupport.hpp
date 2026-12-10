@@ -277,6 +277,10 @@ inline bool parse_directory(const std::vector<std::uint8_t>& data,
             if ((raw[0] & 0x40u) != 0) {
                 lfn_last = sequence;
             }
+            if (in_lfn && lfn_sum != raw[13]) {
+                error = "Las entradas LFN tienen checksums distintos.";
+                return false;
+            }
             lfn_sum = raw[13];
             std::u16string part;
             part.reserve(13);

@@ -4,6 +4,8 @@
 
 #include "TestHarness.hpp"
 
+bool emit_fat_fixtures(const std::string& directory);
+
 void run_validation_tests();
 void run_fake_controller_tests();
 void run_boot_matrix_tests();
@@ -83,6 +85,10 @@ const Suite* find_suite(const std::string& name) {
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--emit-fat-fixtures") {
+        return emit_fat_fixtures(argv[2]) ? 0 : 1;
+    }
+
     std::vector<const Suite*> selected;
 
     if (argc == 1) {

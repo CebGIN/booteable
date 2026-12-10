@@ -107,6 +107,7 @@ add_library(booteable_core STATIC
     src/fs/FileTree.cpp
     src/fs/FatLayout.cpp
     src/fs/FatBuilder.cpp
+    src/fs/FsVerifier.cpp
     src/image/ImageLayout.cpp
     src/image/GptWriter.cpp
     src/image/ImageFile.cpp
@@ -223,6 +224,7 @@ add_executable(booteable_tests
     tests/test_file_tree.cpp
     tests/test_fat16.cpp
     tests/test_fat32_generic.cpp
+    tests/fat_fixtures.cpp
     tests/test_image_roundtrip.cpp
     tests/test_safety_policy.cpp
     tests/test_sysfs_source.cpp
@@ -300,6 +302,16 @@ add_test(NAME flash_cli
     COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-cli-flash.sh"
             "$<TARGET_FILE:booteable-image>")
 set_tests_properties(flash_cli PROPERTIES TIMEOUT 240)
+
+# Comprobación opcional con fsck.vfat de las fixtures FAT16/FAT32. Se salta con
+# código 77 si la herramienta no está instalada.
+add_test(NAME fsck_fat
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-fsck-fat.sh"
+            "$<TARGET_FILE:booteable_tests>"
+            "${CMAKE_BINARY_DIR}/fat-fixtures")
+set_tests_properties(fsck_fat PROPERTIES
+    SKIP_RETURN_CODE 77
+    TIMEOUT 120)
 
 # Arranque real desde la imagen GPT/FAT32 construida por el preparador.
 add_test(NAME qemu_boot_image
