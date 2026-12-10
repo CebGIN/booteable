@@ -56,7 +56,7 @@ headless. El flujo completo de la TUI está probado contra `FakePrepController` 
 contra el controlador real con archivos regulares; la única prueba que necesita
 hardware es P9.
 
-### Parte 2 · WP8, WP9, WP10 y WP11 implementados, resto pendiente
+### Parte 2 · WP8–WP12 implementados, resto pendiente
 
 La documentación de la segunda parte vive en [`docs/p2/`](docs/p2/README.md).
 El alcance aprobado incluye:
@@ -71,11 +71,11 @@ El alcance aprobado incluye:
 - confirmación, progreso, cancelación, sincronización y verificación.
 
 La implementación se planifica en los paquetes **WP8–WP16**. WP8 (contratos y
-validación), WP9 (inspección de imágenes e ISO9660), WP10 (FAT16/FAT32) y WP11
-(particiones, constructor y verificador del medio) están implementados;
-WP12–WP16 siguen pendientes. Las combinaciones no soportadas, como BIOS + GPT o
-una ISO sin cargador del destino, se rechazan con un motivo concreto antes de
-escribir.
+validación), WP9 (inspección de imágenes e ISO9660), WP10 (FAT16/FAT32), WP11
+(particiones, constructor y verificador del medio) y WP12 (arranque UEFI y BIOS
+con SYSLINUX embebido) están implementados; WP13–WP16 siguen pendientes. Las
+combinaciones no soportadas, como BIOS + GPT o una ISO sin cargador del destino,
+se rechazan con un motivo concreto antes de escribir.
 
 **WP8** dejó los contratos y la validación de la matriz. **WP9** agrega
 `ImageProbe`, ISO9660 con Joliet/Rock Ridge `NM`, El Torito y la CLI `inspect`.
@@ -84,9 +84,13 @@ escribir.
 configurable, formato rápido/completo, progreso, cancelación y verificación de
 BPB, FAT, directorios, contenido y SHA-256. **WP11** agrega `PartitionLayout`,
 MBR/GPT, `MediaImageBuilder` y `MediaVerifier` para construir y releer una
-imagen extraída completa. Las suites nuevas cubren inspección, árbol de archivos,
-FAT, particiones y medio; `fsck_fat` comprueba las fixtures FAT con `fsck.vfat`
-cuando la herramienta está disponible.
+imagen extraída completa. **WP12** agrega el arranque: `BootProvisioner` copia
+`EFI/BOOT/BOOTX64.EFI` para UEFI o instala SYSLINUX en MBR, boot sector y
+`ldlinux.sys` para BIOS; los binarios viajan en `assets/syslinux/` y se
+incrustan en la compilación, sin invocar `syslinux` en runtime. Las suites nuevas
+cubren inspección, árbol de archivos, FAT, particiones, medio y planificador de
+arranque; `fsck_fat` comprueba las fixtures FAT con `fsck.vfat` cuando la
+herramienta está disponible.
 
 La ruta de la **parte 1** es **UEFI x86_64** con tabla **GPT** y una **ESP
 FAT32** que contiene `\EFI\BOOT\BOOTX64.EFI`. Es la ruta que el equipo de prueba
@@ -203,7 +207,24 @@ La CLI headless construye y verifica imágenes sin tocar hardware:
 # Cambiar la etiqueta visible en FAT32 y GPT
 ./build/booteable-image build --output build/lab.img --size-mb 80 \
   --label BOOTLAB
+
+# Extraer una ISO a un medio UEFI/GPT con el BOOTX64.EFI visible
+./build/booteable-image media --iso build/linux.iso \
+  --output build/usb.img --size-mb 1024 \
+  --scheme gpt --target uefi --fs fat32
+
+# La misma ISO como medio BIOS/MBR con SYSLINUX instalado
+./build/booteable-image media --iso build/linux.iso \
+  --output build/usb-bios.img --size-mb 1024 \
+  --scheme mbr --target bios --fs fat16
 ```
+
+`media` inspecciona la ISO, arma el plan de arranque y solo entonces crea la
+salida. Si la ISO no incluye un cargador para el destino elegido, o si la
+combinación es inválida (BIOS + GPT), termina con un mensaje y **no escribe
+nada**. El medio resultante se relee con `MediaVerifier` y, en BIOS, además se
+comprueba la firma del MBR, la partición activa, el boot sector de SYSLINUX y el
+puntero al primer sector de `ldlinux.sys`.
 
 `--size-mb` es el tamaño exacto del archivo. En una imagen de 64 MiB la ESP
 automática de 64 MiB no entra junto a la GPT, así que se reduce al mayor tamaño
@@ -256,8 +277,20 @@ preparador, incluida una imagen 4Kn:
   --sector-size 4096
 ```
 
-La salida esperada (`BOOTEABLE-BOOT-OK`) y los hashes de las imágenes de la
-última corrida están en [`docs/p1/Evidencias.md`](docs/p1/Evidencias.md).
+El mismo script arranca medios extraídos de una ISO, tanto por UEFI como por
+SeaBIOS. En BIOS usa `--firmware bios` y busca el marcador del cargador BIOS; no
+necesita OVMF:
+
+```bash
+./tools/test-qemu-boot-media.sh ./build/booteable-image python3 build \
+  uefi gpt fat32
+./tools/test-qemu-boot-media.sh ./build/booteable-image python3 build \
+  bios mbr fat16
+```
+
+La salida esperada (`BOOTEABLE-BOOT-OK` en UEFI, `BOOTEABLE-BIOS-OK` en BIOS) y
+los hashes de las imágenes de la última corrida están en
+[`docs/p1/Evidencias.md`](docs/p1/Evidencias.md).
 
 ## Pruebas
 
@@ -297,9 +330,18 @@ entre 69,6 y 93,5 s en corridas con más contención
 - `qemu_secure_boot`: prueba negativa con OVMF Secure Boot; exige que el binario
   sin firma sea bloqueado. También se salta si faltan las imágenes de OVMF con
   Secure Boot.
+- `test_boot_provisioner`: planificador UEFI y SYSLINUX, rechazo de BIOS + GPT y
+  de una ISO sin cargador, construcción de un medio BIOS/FAT16 y verificación de
+  MBR, VBR, mapa de sectores y checksum de `ldlinux.sys`.
+- `media_cli`: el comando `media` rechaza una ISO sin cargador y BIOS + GPT sin
+  crear el archivo, y extrae una ISO UEFI real.
+- `qemu_boot_media_uefi_gpt_fat32`, `qemu_boot_media_uefi_mbr_fat32`,
+  `qemu_boot_media_bios_mbr_fat16` y `qemu_boot_media_bios_mbr_fat32`: extraen
+  una ISO de prueba y arrancan el medio en OVMF o SeaBIOS comprobando el
+  marcador del cargador.
 
-Las cuatro pruebas QEMU comparten las variables de OVMF y el log serie, así que
-CTest las serializa con `RESOURCE_LOCK` aunque se ejecute con `-j4`.
+Las pruebas QEMU comparten las variables de OVMF y el log serie, así que CTest
+las serializa con `RESOURCE_LOCK` aunque se ejecute con `-j4`.
 
 ## Secure Boot
 
@@ -340,12 +382,16 @@ src/
   domain/     Tipos, enums y validación pura (congelado en WP0)
   core/       SHA-256, CRC32 y utilidades de bytes
   image/      ImageLayout, GPT, FAT32, ensamblado y verificador de imagen
+  fs/         Árbol de archivos, FAT16/FAT32 y verificador de volumen
+  partition/  Geometría, MBR y GPT
+  boot/       Plan y parches de arranque (UEFI y SYSLINUX)
   device/     Enumeración sysfs, política, montajes, escritor y flujo de flash
   app/        FakePrepController, PrepController y PrepRunner
   ui/         Escenas, confirmación, progreso, resultado y formato
-  cli/        build, verify y flash
-tools/        build-efi, embed-efi, run-qemu, check-efi, test-image-cli,
-              test-cli-flash
+  cli/        build, verify, inspect, media y flash
+assets/       Binarios de referencia de SYSLINUX y su licencia
+tools/        build-efi, embed-efi, embed-bootloaders, make-boot-iso, run-qemu,
+              check-efi, test-image-cli, test-media-cli, test-qemu-boot-media
 tests/        Pruebas headless con CTest
 docs/         Índice, glosario compartido y diagrama
 docs/p1/      Documentación de la primera parte

@@ -1,6 +1,6 @@
 # Arquitectura · Parte 2
 
-Estado: **WP8, WP9, WP10 y WP11 implementados; WP12–WP16 pendientes**.
+Estado: **WP8, WP9, WP10, WP11 y WP12 implementados; WP13–WP16 pendientes**.
 Documento relacionado: [`Requerimientos.md`](Requerimientos.md) · [`Matriz-compatibilidad.md`](Matriz-compatibilidad.md).
 
 ## 1. Principios
@@ -456,8 +456,8 @@ bool partition_layout_has_overlaps(const PartitionLayout&);
 - tipos `0x0C` (FAT32 LBA) y `0x0E` (FAT16 LBA);
 - CHS calculado o saturado para discos grandes;
 - firma `0x55AA`;
-- código de arranque opcional; WP11 deja el MBR sin cargador y WP12 aporta el
-  sector de arranque de SYSLINUX.
+- código de arranque opcional; WP12 escribe el `mbr.bin` de SYSLINUX y deja la
+  partición activa.
 
 ### 9.2 GPT
 
@@ -479,29 +479,45 @@ En esta entrega BIOS + GPT se rechaza.
 
 ## 10. Arranque
 
+El planificador vive en `src/boot/` y devuelve un `BootPlan` (`BootFile` +
+`BootPatch`) que `MediaImageBuilder` aplica sobre la partición ya planificada.
+`SyslinuxBoot` no se apoya en una instalación de SYSLINUX en el equipo: usa los
+binarios de `assets/syslinux/`, que `tools/embed-bootloaders.py` convierte en
+`EmbeddedSyslinux.{hpp,cpp}` durante la compilación.
+
 ### 10.1 UEFI
 
-`UefiBootProvisioner`:
+`plan_uefi_boot`:
 
-1. Localiza el cargador EFI en la ISO o en la imagen FAT de El Torito.
-2. Copia `EFI/BOOT/BOOTX64.EFI` y los archivos de configuración al volumen de
-   arranque.
-3. Copia el resto de archivos según el plan.
-4. Verifica que el cargador y su configuración existan y que el hash coincida.
+1. Localiza `EFI/BOOT/BOOTX64.EFI` en el árbol de la ISO (o la ruta forzada).
+2. Comprueba la firma `MZ` del cargador antes de planificar.
+3. Copia el árbol `EFI/` y asegura la ruta canónica `EFI/BOOT/BOOTX64.EFI`.
+4. Deja que `MediaVerifier` compruebe el contenido y el SHA-256 en la relectura.
 
-UEFI puede arrancar desde GPT o MBR, siempre que el volumen sea FAT.
+UEFI puede arrancar desde GPT o MBR, siempre que el volumen sea FAT. En MBR la
+partición usa el tipo FAT LBA (`0x0C`/`0x0E`); OVMF la enumera y aplica la ruta
+de arranque extraíble.
 
 ### 10.2 BIOS con SYSLINUX
 
-`SyslinuxBootProvisioner`:
+`plan_syslinux_boot`:
 
-1. Requiere MBR.
-2. Copia `ldlinux.sys` al raíz del volumen, en clústeres contiguos.
-3. Escribe el boot sector del volumen con `ldlinux.bss`.
+1. Requiere MBR y destino BIOS; BIOS + GPT se rechaza.
+2. Localiza `isolinux.cfg` (o `syslinux.cfg`) y lo adapta a `syslinux.cfg`,
+   quitando los prefijos `/isolinux/` y `/syslinux/`.
+3. Copia los módulos del directorio de arranque, `ldlinux.c32` y `memdisk`.
+4. Agrega la plantilla de `ldlinux.sys` en memoria.
+
+`build_media_image` completa la instalación:
+
+1. Planifica la FAT y obtiene el primer sector de `ldlinux.sys`.
+2. Reubica la plantilla: escribe el mapa de extensiones contiguas, los dos
+   sectores ADV y el checksum que SYSLINUX valida al arrancar.
+3. Escribe el volumen y, después, fusiona `ldlinux.bss` sobre el BPB, con el
+   salto `EB 58 90`, OEM `SYSLINUX`, los punteros al primer sector y `0x55AA`.
 4. Escribe el MBR con `mbr.bin` y la partición activa.
-5. Copia `syslinux.cfg` y los módulos `.c32`.
-6. Ajusta rutas de kernel/initrd si la ISO usa rutas absolutas.
-7. Verifica boot sector, `ldlinux.sys`, configuración y archivos.
+5. `verify_syslinux_install` relee la imagen y exige firma del MBR, partición
+   activa, firma y código del boot sector, y puntero correcto a `ldlinux.sys`.
 
 Los binarios de SYSLINUX se incorporan en build; no se invoca `syslinux` en
 runtime.
@@ -535,8 +551,10 @@ No hay un provisionador Windows:
 3. FAT y cadenas de clústeres;
 4. árbol de directorios y nombres largos;
 5. contenido y SHA-256 de cada archivo copiado;
-6. archivos de arranque y configuración cuando WP12 los agregue;
-7. MBR y partición activa; el boot sector de BIOS queda para WP12;
+6. archivos de arranque y configuración: `EFI/BOOT/BOOTX64.EFI` o
+   `ldlinux.sys`, `ldlinux.c32`, `memdisk` y `syslinux.cfg`;
+7. MBR con código de SYSLINUX y partición activa, y boot sector con la firma y
+   el puntero al primer sector de `ldlinux.sys`;
 8. manifiesto del medio y hash canónico.
 
 ```cpp

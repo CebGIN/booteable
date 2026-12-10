@@ -157,6 +157,8 @@ Implementación:
 ### WP12 · Arranque
 
 **Depende de:** WP10 + WP11.
+**Estado:** implementado. SYSLINUX viaja incrustado en el binario; en tiempo de
+ejecución no se invoca la herramienta `syslinux`.
 **Objetivo:** copiar o instalar el cargador correcto.
 
 Entregables:
@@ -172,6 +174,30 @@ Criterio de salida:
 - BIOS arranca desde MBR con FAT16 y FAT32.
 - BIOS + GPT se rechaza.
 - La ISO sin cargador se rechaza antes de escribir.
+
+Implementación:
+
+- `src/boot/BootPlan.hpp` define el plan (`BootFile`, `BootPatch`, `BootPlan`)
+  que comparten UEFI y BIOS; el contenido de un archivo puede viajar en memoria
+  o leerse de la ISO en un offset concreto.
+- `src/boot/UefiBoot.{hpp,cpp}` elige `EFI/BOOT/BOOTX64.EFI`, comprueba la firma
+  `MZ` y copia el árbol `EFI/` con la ruta canónica.
+- `src/boot/SyslinuxBoot.{hpp,cpp}` arma el medio BIOS: adapta `isolinux.cfg` a
+  `syslinux.cfg`, copia los módulos, reubica `ldlinux.sys`, parchea el mapa de
+  sectores y los ADV, y fusiona `ldlinux.bss` sobre el BPB del volumen.
+- `assets/syslinux/` guarda los binarios de referencia (`mbr.bin`,
+  `ldlinux.vbr.bin`, `ldlinux.sys.template`, `ldlinux.c32`, `memdisk`) con su
+  `COPYING`; `tools/embed-bootloaders.py` los convierte en `EmbeddedSyslinux.*`
+  y fija sus SHA-256 en la compilación.
+- `src/image/MediaImageBuilder.{hpp,cpp}` aplica el plan: escribe MBR con el
+  código de SYSLINUX, fusiona el VBR después de la FAT y verifica la relectura
+  con `verify_syslinux_install` (firma del MBR, partición activa, firma y
+  puntero al primer sector de `ldlinux.sys`).
+- CLI `media`: extrae una ISO al medio, elige UEFI/BIOS, GPT/MBR y FAT16/FAT32,
+  y rechaza sin crear la salida cuando no hay cargador o la combinación es
+  inválida.
+- Suites: `boot_provisioner` (planificador, parches y verificaciones), más
+  `media_cli` y `qemu_boot_media_*` para los arranques reales.
 
 ### WP13 · Runner, raw y controlador
 

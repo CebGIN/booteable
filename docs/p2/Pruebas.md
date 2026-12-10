@@ -28,14 +28,14 @@ Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
 | `partition_layout` | unitaria | MBR/GPT, alineación, solapamientos, tamaños |
 | `media_builder` | integración | Construir, verificar y corromper un medio extraído |
 | `media_verifier` | integración | Cubierta dentro de `media_builder`; suite separada pendiente |
+| `boot_provisioner` | unitaria/integración | Plan UEFI y SYSLINUX, parches de `ldlinux.sys`, MBR/VBR y rechazos |
 | `raw_flash` | integración | Copia, sync, SHA-256, corrupción, desconexión |
-| `syslinux_boot` | integración | Instalación en FAT16/FAT32 y MBR |
 | `boot_matrix` | unitaria | Matriz de compatibilidad y mensajes |
 | `capacity` | unitaria | Espacio, overhead y archivos demasiado grandes |
 | `prep_controller_p2` | integración | Hilos, pausa, cancelación y modos |
 | `ui_flow_p2` | unitaria | Pantallas, opciones dinámicas y confirmación |
 | `ui_scene_p2` | unitaria | Layouts 80×24 y 120×40 |
-| `media_cli` | integración | `inspect` y `prepare` mínimos |
+| `media_cli` | integración | Rechazos de `media` y extracción UEFI real |
 
 Implementadas en WP10: `file_tree`, `fat16` y `fat32_generic`. La suite
 `fsck_fat` genera fixtures deterministas con `booteable_tests
@@ -65,19 +65,47 @@ USB. WP11 agrega `partition_layout` y `media_builder`; este último usa el
   archivo, y exige que la verificación falle;
 - comprueba que las combinaciones rechazadas no dejan archivo de salida.
 
+### 2.2 Cobertura de WP12
+
+`boot_provisioner`:
+
+- plan UEFI: detecta `EFI/BOOT/BOOTX64.EFI`, valida la firma `MZ` y conserva la
+  ruta canónica aunque la ISO use una carpeta distinta;
+- rechazo de una ISO sin cargador UEFI y de un cargador que no es PE;
+- rechazo de BIOS + GPT y de SYSLINUX sobre GPT;
+- plan BIOS: `syslinux.cfg` adaptado, módulos y `ldlinux.sys` embebido;
+- medio BIOS/FAT16 real: MBR con código de SYSLINUX, partición activa, VBR con
+  salto/OEM/punteros y `0x55AA`;
+- parche de `ldlinux.sys`: extensión contigua, sectores ADV, checksum que suma
+  `0x3EB202FE` y verificación de la relectura;
+- un plan de arranque fallido no crea el archivo de salida.
+
+`media_cli`:
+
+- una ISO sin cargador se rechaza y no deja archivo de salida;
+- BIOS + GPT se rechaza y no deja archivo de salida;
+- una ISO con `BOOTX64.EFI` se extrae a GPT/FAT32 y la raíz contiene `EFI`.
+
 ## 3. Pruebas QEMU
 
 | Prueba | Firmware | Qué demuestra |
 |---|---|---|
-| `qemu_boot_uefi_raw` | OVMF | Imagen raw UEFI arranca |
-| `qemu_boot_uefi_iso` | OVMF | ISO Linux extraída a UEFI arranca |
-| `qemu_boot_bios_raw` | SeaBIOS | Imagen raw BIOS arranca |
-| `qemu_boot_bios_iso` | SeaBIOS | ISO Linux extraída a BIOS arranca |
+| `qemu_boot` | OVMF | Carpetas ESP temporales con el EFI del build |
+| `qemu_boot_image` | OVMF | Imagen GPT/FAT32 construida por `build` |
+| `qemu_boot_4kn` | OVMF | La misma imagen con sector lógico 4096 |
+| `qemu_boot_media_uefi_gpt_fat32` | OVMF | ISO extraída a GPT/FAT32 con UEFI |
+| `qemu_boot_media_uefi_mbr_fat32` | OVMF | ISO extraída a MBR/FAT32 con UEFI |
+| `qemu_boot_media_bios_mbr_fat16` | SeaBIOS | ISO extraída a MBR/FAT16 con SYSLINUX |
+| `qemu_boot_media_bios_mbr_fat32` | SeaBIOS | ISO extraída a MBR/FAT32 con SYSLINUX |
+| `qemu_secure_boot` | OVMF Secure Boot | El PE sin firma es bloqueado |
 
 Reglas:
 
 - Usar `RESOURCE_LOCK qemu_ovmf` para las que comparten firmware/log.
 - Si falta OVMF, salir con 77.
+- En BIOS no se requiere OVMF; si falta QEMU, salir con 77.
+- Los medios BIOS usan el marcador `BOOTEABLE-BIOS-OK` y los UEFI
+  `BOOTEABLE-BOOT-OK`.
 - SeaBIOS suele estar disponible con QEMU; si falta, salir con 77.
 - No descargar ISOs en CTest.
 - Las pruebas con ISOs reales son opcionales y manuales.

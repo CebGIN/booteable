@@ -1,12 +1,15 @@
 #include "image/MediaImageBuilder.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <memory>
 #include <system_error>
 #include <vector>
 
+#include "boot/SyslinuxBoot.hpp"
 #include "core/Sha256.hpp"
 #include "fs/FatBuilder.hpp"
 #include "fs/FileTree.hpp"
@@ -43,9 +46,24 @@ struct SourceHandle {
     }
 };
 
+// Archivo del medio con el contenido ya resuelto: en memoria o en disco.
+struct ResolvedFile {
+    MediaSourceFile spec;
+    std::unique_ptr<SourceHandle> handle;
+};
+
 void fail(MediaBuildResult& result, const std::string& message) {
     result.ok = false;
     result.error = message;
+}
+
+std::string lower_ascii_path(const std::string& text) {
+    std::string result = text;
+    std::transform(result.begin(), result.end(), result.begin(),
+                   [](unsigned char character) {
+                       return static_cast<char>(std::tolower(character));
+                   });
+    return result;
 }
 
 bool compute_source_sha(const std::filesystem::path& path,
@@ -80,6 +98,70 @@ bool compute_source_sha(const std::filesystem::path& path,
     return true;
 }
 
+std::string memory_sha(const std::vector<std::uint8_t>& data) {
+    return Sha256::hex(data.data(), data.size());
+}
+
+bool resolve_file(ResolvedFile& resolved, MediaFile& manifest_file,
+                  std::string& error) {
+    MediaSourceFile& source = resolved.spec;
+    if (!source.data.empty()) {
+        manifest_file.path = source.path;
+        manifest_file.size_bytes = source.data.size();
+        manifest_file.source_offset = 0;
+        manifest_file.sha256 = memory_sha(source.data);
+        return true;
+    }
+
+    std::error_code file_error;
+    const std::uint64_t file_bytes =
+        std::filesystem::file_size(source.source_path, file_error);
+    if (file_error) {
+        error = "No se pudo medir '" + source.source_path.string() +
+                "': " + file_error.message();
+        return false;
+    }
+    if (source.source_offset > file_bytes) {
+        error = "El offset de '" + source.path + "' está fuera del archivo.";
+        return false;
+    }
+    const std::uint64_t available = file_bytes - source.source_offset;
+    const std::uint64_t size =
+        source.size_bytes == 0 ? available
+                               : std::min(source.size_bytes, available);
+    if (source.size_bytes != 0 && source.size_bytes > available) {
+        error = "El archivo '" + source.path +
+                "' no tiene los bytes pedidos.";
+        return false;
+    }
+    if (size > kFatMaxFileBytes) {
+        error = "El archivo '" + source.path +
+                "' supera el límite de 4 GiB − 1.";
+        return false;
+    }
+
+    std::string sha;
+    if (!compute_source_sha(source.source_path, source.source_offset, size,
+                            sha, error)) {
+        return false;
+    }
+
+    auto handle = std::make_unique<SourceHandle>();
+    handle->base_offset = source.source_offset;
+    handle->stream.open(source.source_path, std::ios::binary);
+    if (!handle->stream) {
+        error = "No se pudo abrir '" + source.source_path.string() + "'.";
+        return false;
+    }
+    resolved.handle = std::move(handle);
+
+    manifest_file.path = source.path;
+    manifest_file.size_bytes = size;
+    manifest_file.source_offset = source.source_offset;
+    manifest_file.sha256 = sha;
+    return true;
+}
+
 } // namespace
 
 MediaBuildResult build_media_image(const MediaBuildRequest& request) {
@@ -97,6 +179,30 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
     if (!validate_fat_label(config.format.volume_label, result.error)) {
         return result;
     }
+    if (!request.boot.ok) {
+        if (!request.boot.error.empty()) {
+            fail(result, "El plan de arranque falló: " + request.boot.error);
+            return result;
+        }
+        if (!request.boot.files.empty()) {
+            fail(result, "El plan de arranque no está listo para escribirse.");
+            return result;
+        }
+    }
+    if (request.boot.patch.syslinux) {
+        if (config.scheme != PartitionScheme::Mbr) {
+            fail(result, "SYSLINUX solo se instala sobre MBR.");
+            return result;
+        }
+        if (config.target != FirmwareTarget::Bios) {
+            fail(result, "SYSLINUX solo corresponde a un destino BIOS.");
+            return result;
+        }
+        if (config.device.logical_sector != 512) {
+            fail(result, "SYSLINUX solo se admite con sectores de 512 B.");
+            return result;
+        }
+    }
 
     const PartitionLayoutResult layout_result = compute_partition_layout(
         PartitionLayoutSpec{config.scheme, config.target, config.fs,
@@ -113,62 +219,54 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
         return result;
     }
 
-    std::vector<std::unique_ptr<SourceHandle>> handles;
-    std::map<std::string, SourceHandle*> sources;
-    handles.reserve(request.files.size());
-    result.files.reserve(request.files.size());
-
-    for (const MediaSourceFile& source : request.files) {
-        std::error_code file_error;
-        const std::uint64_t file_bytes =
-            std::filesystem::file_size(source.source_path, file_error);
-        if (file_error) {
-            fail(result, "No se pudo medir '" + source.source_path.string() +
-                             "': " + file_error.message());
-            return result;
+    std::vector<MediaSourceFile> planned_files = request.files;
+    for (const BootFile& file : request.boot.files) {
+        MediaSourceFile source;
+        source.path = file.path;
+        source.source_path = file.source_path;
+        source.source_offset = file.source_offset;
+        source.size_bytes = file.size_bytes;
+        source.data = file.data;
+        // El plan de arranque manda sobre el árbol de la ISO: si trae la misma
+        // ruta, reemplaza al archivo original (por ejemplo, el ldlinux.sys ya
+        // parcheado o el BOOTX64.EFI canónico).
+        const std::string wanted = lower_ascii_path(source.path);
+        bool replaced = false;
+        for (MediaSourceFile& existing : planned_files) {
+            if (lower_ascii_path(existing.path) == wanted) {
+                existing = std::move(source);
+                replaced = true;
+                break;
+            }
         }
-        if (source.source_offset > file_bytes) {
-            fail(result, "El offset de '" + source.path + "' está fuera del archivo.");
-            return result;
+        if (!replaced) {
+            planned_files.push_back(std::move(source));
         }
-        const std::uint64_t available = file_bytes - source.source_offset;
-        const std::uint64_t size =
-            source.size_bytes == 0 ? available
-                                   : std::min(source.size_bytes, available);
-        if (source.size_bytes != 0 && source.size_bytes > available) {
-            fail(result, "El archivo '" + source.path +
-                             "' no tiene los bytes pedidos.");
-            return result;
-        }
-        if (size > kFatMaxFileBytes) {
-            fail(result, "El archivo '" + source.path +
-                             "' supera el límite de 4 GiB − 1.");
-            return result;
-        }
-
-        std::string sha;
-        std::string sha_error;
-        if (!compute_source_sha(source.source_path, source.source_offset, size,
-                                sha, sha_error)) {
-            fail(result, sha_error);
-            return result;
-        }
-
-        auto handle = std::make_unique<SourceHandle>();
-        handle->base_offset = source.source_offset;
-        handle->stream.open(source.source_path, std::ios::binary);
-        if (!handle->stream) {
-            fail(result, "No se pudo abrir '" + source.source_path.string() + "'.");
-            return result;
-        }
-        SourceHandle* raw = handle.get();
-        sources[source.path] = raw;
-        result.files.push_back(
-            MediaFile{source.path, size, source.source_offset, sha});
-        handles.push_back(std::move(handle));
     }
 
-    const FileTreeResult tree = build_file_tree(result.files);
+    std::vector<ResolvedFile> resolved;
+    std::map<std::string, std::size_t> index;
+    resolved.reserve(planned_files.size());
+    result.files.reserve(planned_files.size());
+
+    for (MediaSourceFile& source : planned_files) {
+        if (index.count(source.path) != 0) {
+            fail(result, "El plan de arranque duplica el archivo '" +
+                             source.path + "'.");
+            return result;
+        }
+        index[source.path] = resolved.size();
+        MediaFile manifest_file;
+        ResolvedFile entry;
+        entry.spec = std::move(source);
+        if (!resolve_file(entry, manifest_file, result.error)) {
+            return result;
+        }
+        result.files.push_back(std::move(manifest_file));
+        resolved.push_back(std::move(entry));
+    }
+
+    FileTreeResult tree = build_file_tree(result.files);
     if (!tree.ok) {
         fail(result, tree.error);
         return result;
@@ -191,6 +289,47 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
         return result;
     }
     result.fat = planned;
+
+    // SYSLINUX necesita conocer el primer sector de ldlinux.sys antes de
+    // escribir: el planificador FAT lo deja en clústeres contiguos.
+    std::vector<std::uint8_t> ldlinux_image;
+    std::uint64_t ldlinux_first_sector = 0;
+    if (request.boot.patch.syslinux) {
+        FileTreeNode* node =
+            find_file_node(planned.tree, request.boot.patch.ldlinux_path);
+        if (node == nullptr || node->directory) {
+            fail(result, "El plan de arranque no incluye '" +
+                             request.boot.patch.ldlinux_path + "'.");
+            return result;
+        }
+        if (node->first_cluster == 0) {
+            fail(result, "El planificador FAT no ubicó ldlinux.sys.");
+            return result;
+        }
+        ldlinux_first_sector =
+            planned.info.first_data_sector +
+            (static_cast<std::uint64_t>(node->first_cluster) - 2) *
+                planned.info.cluster_sectors;
+        if (!patch_syslinux_ldlinux(request.boot.patch.ldlinux_template,
+                                    ldlinux_first_sector, ldlinux_image,
+                                    result.error)) {
+            return result;
+        }
+        const auto found = index.find(node->path);
+        if (found == index.end()) {
+            fail(result, "No se pudo parchear ldlinux.sys: ruta desconocida.");
+            return result;
+        }
+        resolved[found->second].spec.data = ldlinux_image;
+        result.files[found->second].size_bytes = ldlinux_image.size();
+        const std::string ldlinux_sha = memory_sha(ldlinux_image);
+        result.files[found->second].sha256 = ldlinux_sha;
+        // FatBuilder comprueba el SHA del árbol antes de copiar.
+        node->sha256 = ldlinux_sha;
+        if (FileTreeNode* tree_node = find_file_node(tree.tree, node->path)) {
+            tree_node->sha256 = ldlinux_sha;
+        }
+    }
 
     std::error_code ignored;
     if (std::filesystem::exists(request.output, ignored) &&
@@ -216,14 +355,26 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
                               sink_error);
     };
     const FatSourceReader source =
-        [&sources](const FileTreeNode& file, std::uint64_t offset, void* data,
-                   std::size_t length, std::string& read_error) {
-            const auto found = sources.find(file.path);
-            if (found == sources.end()) {
+        [&resolved, &index](const FileTreeNode& file, std::uint64_t offset,
+                            void* data, std::size_t length,
+                            std::string& read_error) {
+            const auto found = index.find(file.path);
+            if (found == index.end()) {
                 read_error = "Archivo de origen no encontrado: " + file.path;
                 return false;
             }
-            return found->second->read(offset, data, length, read_error);
+            const ResolvedFile& entry = resolved[found->second];
+            if (!entry.spec.data.empty()) {
+                if (offset > entry.spec.data.size() ||
+                    length > entry.spec.data.size() - offset) {
+                    read_error = "Lectura fuera del archivo en memoria: " +
+                                 file.path;
+                    return false;
+                }
+                std::memcpy(data, entry.spec.data.data() + offset, length);
+                return true;
+            }
+            return entry.handle->read(offset, data, length, read_error);
         };
 
     const auto write_volume = [&]() {
@@ -236,6 +387,30 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
         result.fat = built.plan;
         return true;
     };
+
+    // El boot sector de SYSLINUX se compone sobre el BPB recién escrito.
+    const auto write_syslinux_vbr = [&]() {
+        std::vector<std::uint8_t> bpb(result.layout.sector_size, 0);
+        if (bpb.size() != 512) {
+            error = "SYSLINUX requiere sectores de 512 B.";
+            return false;
+        }
+        if (!image.read_at(partition_offset, bpb.data(), bpb.size(), error)) {
+            return false;
+        }
+        std::vector<std::uint8_t> merged;
+        if (!patch_syslinux_vbr(bpb, request.boot.patch.vbr_code,
+                                request.boot.patch.ldlinux_template,
+                                ldlinux_first_sector, merged, error)) {
+            return false;
+        }
+        return image.write_at(partition_offset, merged.data(), merged.size(),
+                              error);
+    };
+
+    const std::vector<std::uint8_t> mbr_code =
+        request.boot.patch.syslinux ? request.boot.patch.mbr_code
+                                    : std::vector<std::uint8_t>{};
 
     if (created) {
         if (config.scheme == PartitionScheme::Gpt) {
@@ -256,11 +431,14 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
                     backup.data(), backup.size(), error) &&
                 image.sync(error);
         } else {
-            const std::vector<std::uint8_t> mbr = MbrWriter::build(result.layout);
+            const std::vector<std::uint8_t> mbr =
+                MbrWriter::build(result.layout, mbr_code);
             written =
                 mbr.size() == result.layout.sector_size &&
                 image.write_at(0, mbr.data(), mbr.size(), error) &&
-                write_volume() && image.sync(error);
+                write_volume() &&
+                (request.boot.patch.syslinux ? write_syslinux_vbr() : true) &&
+                image.sync(error);
         }
     }
 
@@ -282,6 +460,17 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
                          config.format.volume_label, manifest, verify_error)) {
         std::filesystem::remove(request.output, ignored);
         fail(result, "El medio recién escrito no verifica: " + verify_error);
+        return result;
+    }
+
+    if (request.boot.patch.syslinux &&
+        !verify_syslinux_install(request.output, partition->first_lba,
+                                 mbr_code, request.boot.patch.vbr_code,
+                                 request.boot.patch.ldlinux_template,
+                                 ldlinux_first_sector, verify_error)) {
+        std::filesystem::remove(request.output, ignored);
+        fail(result, "El cargador BIOS recién escrito no verifica: " +
+                         verify_error);
         return result;
     }
 
