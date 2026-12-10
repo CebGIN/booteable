@@ -200,7 +200,8 @@ build/fat-fixtures/fat32.img: 9 files, 11/80628 clusters
 
 | Elemento | Valor |
 |---|---|
-| Árbol de código | `de75e1d` (documentación final y tag `entrega-p2`) |
+| Código verificado | `de75e1d` (último cambio de código) |
+| Entrega | Tag anotado `entrega-p2` sobre la documentación final |
 | Entorno | WSL Ubuntu 24.04, GCC 13.3, CMake, Python 3.12, QEMU + OVMF 4M |
 | Build | `cmake -S . -B build-wp16 -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp16 -j4` → OK |
 | CTest | `ctest --test-dir build-wp16 -j4 --output-on-failure` → **46/46 OK**, 311,92 s |
