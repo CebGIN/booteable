@@ -110,6 +110,12 @@ add_library(booteable_core STATIC
     src/image/Fat32Writer.cpp
     src/image/BootImageBuilder.cpp
     src/image/ImageVerifier.cpp
+    src/partition/PartitionLayout.cpp
+    src/partition/MbrWriter.cpp
+    src/partition/GptWriter.cpp
+    src/fs/FatBuilder.cpp
+    src/image/MediaImageBuilder.cpp
+    src/image/MediaVerifier.cpp
     src/device/DeviceIdentity.cpp
     src/device/SystemContext.cpp
     src/device/SysfsBlockDeviceSource.cpp
@@ -225,7 +231,9 @@ add_executable(booteable_tests
     tests/test_flash.cpp
     tests/test_prep_controller.cpp
     tests/test_ui_flow.cpp
-    tests/test_ui_scene.cpp)
+    tests/test_ui_scene.cpp
+    tests/test_partition_layout.cpp
+    tests/test_media_builder.cpp)
 target_include_directories(booteable_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(booteable_tests PRIVATE booteable_core booteable_ui)
 booteable_warnings(booteable_tests)
@@ -249,7 +257,9 @@ set(BOOTEABLE_TEST_SUITES
     flash
     prep_controller
     ui_flow
-    ui_scene)
+    ui_scene
+    partition_layout
+    media_builder)
 
 foreach(suite IN LISTS BOOTEABLE_TEST_SUITES)
     add_test(NAME test_${suite} COMMAND booteable_tests ${suite})
