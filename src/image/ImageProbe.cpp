@@ -181,6 +181,7 @@ bool ImageProbe::probe(const ImageSource& source, ImageInfo& info,
     }
 
     bool bios_binary = false;
+    bool bios_config = false;
     for (const MediaFile& file : files) {
         const std::string path = lower_case(file.path);
         if (is_efi_loader(path)) {
@@ -194,11 +195,17 @@ bool ImageProbe::probe(const ImageSource& source, ImageInfo& info,
                 info.bios_loader_path = file.path;
             }
             bios_binary = true;
-        } else if (is_bios_config(path) && info.bios_loader_path.empty()) {
-            info.bios_loader_path = file.path;
+        } else if (is_bios_config(path)) {
+            if (info.bios_loader_path.empty()) {
+                info.bios_loader_path = file.path;
+            }
+            bios_config = true;
         }
     }
-    if (bios_binary) {
+    // Para extraer a FAT no hace falta copiar isolinux.bin: el medio instala
+    // SYSLINUX y reutiliza la configuración visible. Por eso la presencia de
+    // isolinux.cfg/syslinux.cfg también declara soporte BIOS.
+    if (bios_binary || bios_config) {
         info.boot |= BootSupport::Bios;
     }
 
@@ -213,7 +220,7 @@ bool ImageProbe::probe(const ImageSource& source, ImageInfo& info,
                 "bruto.");
         }
         if (has_boot(info.boot, BootSupport::Bios) &&
-            !bios_binary) {
+            !bios_binary && !bios_config) {
             info.warnings.push_back(
                 "La ISO no incluye isolinux/syslinux instalable en FAT; usá "
                 "escritura en bruto.");
