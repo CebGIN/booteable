@@ -18,6 +18,7 @@ struct FatVolumeSpec {
     std::uint32_t cluster_bytes = 0;   // 0 = automático
     std::string volume_label = "BOOTEABLE";
     std::uint64_t hidden_sectors = 0;
+    bool quick = true;                 // false = formato completo
 };
 
 struct FatVolumeInfo {

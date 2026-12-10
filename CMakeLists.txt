@@ -106,6 +106,7 @@ add_library(booteable_core STATIC
     src/core/Sha256.cpp
     src/fs/FileTree.cpp
     src/fs/FatLayout.cpp
+    src/fs/FatBuilder.cpp
     src/image/ImageLayout.cpp
     src/image/GptWriter.cpp
     src/image/ImageFile.cpp
