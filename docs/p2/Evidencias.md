@@ -25,6 +25,12 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 | 2026-12-10 | `dcaff7d` | `ctest --test-dir build -j4 --output-on-failure` | 28/28 OK (incluye `file_tree`, `fat16`, `fat32_generic`, `fsck_fat`, QEMU/OVMF, Secure Boot y 4Kn) | 78.03 s |
 | 2026-12-10 | `49b6695` + `b49e2e3` | `cmake -S . -B build-wp11 -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp11 -j4` | OK, sin warnings | — |
 | 2026-12-10 | `b49e2e3` | `ctest --test-dir build-wp11 -j4 --output-on-failure` | 26/26 OK (incluye `partition_layout`, `media_builder`, QEMU/OVMF, Secure Boot y 4Kn) | 214.88 s |
+| 2026-12-10 | `ad407fd` | `cmake --build build` | OK, sin warnings | — |
+| 2026-12-10 | `ad407fd` | `ctest --test-dir build -j4 --output-on-failure` | 34/34 OK (WP9 + WP10 + WP11 integrados; incluye `inspect_cli`, `fsck_fat`, `partition_layout`, `media_builder`, QEMU/OVMF, Secure Boot y 4Kn) | 67.57 s |
+
+La corrida `ad407fd` es la integración de WP9 + WP10 + WP11. `MediaImageBuilder`
+usa el `FatBuilder`/`FatLayout` de WP10 y `MediaVerifier` de WP11; no queda una
+segunda implementación de FAT.
 
 ### 2.1.1 WP11
 
