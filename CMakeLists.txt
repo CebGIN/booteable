@@ -259,6 +259,8 @@ add_executable(booteable_tests
     tests/test_prep_controller.cpp
     tests/test_ui_flow.cpp
     tests/test_ui_scene.cpp
+    tests/test_ui_flow_p2.cpp
+    tests/test_ui_scene_p2.cpp
     tests/test_partition_layout.cpp
     tests/test_media_builder.cpp)
 target_include_directories(booteable_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
@@ -291,6 +293,8 @@ set(BOOTEABLE_TEST_SUITES
     prep_controller
     ui_flow
     ui_scene
+    ui_flow_p2
+    ui_scene_p2
     partition_layout
     media_builder)
 
