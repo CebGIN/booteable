@@ -29,6 +29,8 @@ void run_flash_tests();
 void run_prep_controller_tests();
 void run_ui_flow_tests();
 void run_ui_scene_tests();
+void run_ui_flow_p2_tests();
+void run_ui_scene_p2_tests();
 void run_partition_layout_tests();
 void run_media_builder_tests();
 void run_boot_provisioner_tests();
@@ -75,6 +77,8 @@ const Suite kSuites[] = {
     {"prep_controller", &run_prep_controller_tests},
     {"ui_flow", &run_ui_flow_tests},
     {"ui_scene", &run_ui_scene_tests},
+    {"ui_flow_p2", &run_ui_flow_p2_tests},
+    {"ui_scene_p2", &run_ui_scene_p2_tests},
     {"partition_layout", &run_partition_layout_tests},
     {"media_builder", &run_media_builder_tests},
     {"boot_provisioner", &run_boot_provisioner_tests},

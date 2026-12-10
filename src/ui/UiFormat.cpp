@@ -382,4 +382,80 @@ std::string wizard_dots(WizardStep current) {
     return dots;
 }
 
+std::string mode_label(PrepMode mode) {
+    switch (mode) {
+    case PrepMode::Builtin:
+        return "Integrado P1";
+    case PrepMode::Raw:
+        return "Raw";
+    case PrepMode::IsoExtract:
+        return "Extraer ISO";
+    }
+    return "Desconocido";
+}
+
+std::string scheme_label(PartitionScheme scheme) {
+    return scheme == PartitionScheme::Mbr ? "MBR" : "GPT";
+}
+
+std::string target_label(FirmwareTarget target) {
+    switch (target) {
+    case FirmwareTarget::Uefi:
+        return "UEFI";
+    case FirmwareTarget::Bios:
+        return "BIOS";
+    case FirmwareTarget::Hybrid:
+        return "Híbrido";
+    }
+    return "Desconocido";
+}
+
+std::string filesystem_label(FileSystemKind fs) {
+    return fs == FileSystemKind::Fat16 ? "FAT16" : "FAT32";
+}
+
+std::string cluster_label(std::uint32_t cluster_bytes) {
+    if (cluster_bytes == 0) {
+        return "Automático";
+    }
+    return format_bytes(cluster_bytes);
+}
+
+std::string format_mode_label(bool quick) {
+    return quick ? "Rápido" : "Completo";
+}
+
+std::string image_kind_label(ImageKind kind) {
+    switch (kind) {
+    case ImageKind::Iso9660:
+        return "ISO9660";
+    case ImageKind::IsoHybrid:
+        return "ISO híbrida";
+    case ImageKind::Udf:
+        return "UDF (solo detección)";
+    case ImageKind::RawGpt:
+        return "Imagen GPT";
+    case ImageKind::RawMbr:
+        return "Imagen MBR";
+    case ImageKind::Unknown:
+        return "Desconocida";
+    }
+    return "Desconocida";
+}
+
+std::string boot_label(BootSupport boot) {
+    const bool bios = has_boot(boot, BootSupport::Bios);
+    const bool uefi = has_boot(boot, BootSupport::Uefi);
+    if (bios && uefi) {
+        return "BIOS + UEFI";
+    }
+    if (bios) {
+        return "BIOS";
+    }
+    if (uefi) {
+        return "UEFI";
+    }
+    return "sin cargador";
+}
+
 } // namespace booteable::ui

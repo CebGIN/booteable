@@ -1,0 +1,55 @@
+# Shell de la UI simple de la parte 2.
+#
+# A diferencia del shell de la parte 1, no tiene rail de herramientas: el flujo
+# de tres pantallas vive entero en el escenario. Se incrusta y se compone desde
+# MediaApp, igual que las pantallas del wizard histórico.
+
+format = 1
+name = "BooteableMediaShell"
+theme = "booteable.gtheme"
+
+PanelContainer "content" {
+    anchors = "full_rect"
+    style = "background"
+    clip_children = true
+
+    VBox "media_shell" {
+        anchors = "full_rect"
+        separation = 0
+
+        Label "media_title" {
+            text = "booteable | Preparador de medios"
+            custom_minimum_size = [0, 1]
+            anchor_right = 1.0
+            grow_x = "both"
+            clip_children = true
+            text_color = "BRIGHT_CYAN"
+        }
+
+        Label "media_rule" {
+            text = "----------------------------------------------------------------"
+            custom_minimum_size = [0, 1]
+            anchor_right = 1.0
+            grow_x = "both"
+            clip_children = true
+            text_color = "BRIGHT_BLACK"
+        }
+
+        Control "media_stage" {
+            anchors = "full_rect"
+            custom_minimum_size = [40, 14]
+            grow_x = "both"
+            grow_y = "both"
+            clip_children = true
+        }
+
+        Label "media_status" {
+            text = ""
+            custom_minimum_size = [0, 2]
+            anchor_right = 1.0
+            grow_x = "both"
+            clip_children = true
+            text_color = "BRIGHT_BLACK"
+        }
+    }
+}
