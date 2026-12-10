@@ -35,7 +35,7 @@ Reglas:
 | **H2** | WP10 + WP11 + WP12 UEFI + WP13 + WP14 + WP15 | ISO Linux extraída a UEFI, verificada y arrancando en OVMF |
 | **H3** | WP12 SYSLINUX + FAT16 + WP15 | ISO Linux extraída a BIOS, verificada y arrancando en SeaBIOS |
 | **H4** | WP15 completo | Suites, fixtures, CLI mínimo y matriz de pruebas en verde |
-| **H5** | WP16 | Documentación, evidencias, prueba física y tag `entrega-p2` |
+| **H5** | WP16 | Documentación, evidencias, prueba física y tag `entrega-p2` | Entrega documentada y marcada; prueba física pendiente de laboratorio |
 
 ## 3. Paquetes de trabajo
 
@@ -327,6 +327,9 @@ Implementación:
 ### WP16 · Integración y entrega
 
 **Depende de:** WP14 + WP15.
+**Estado:** implementado. Documentación y evidencias cerradas con el tag
+anotado `entrega-p2`. La prueba física queda registrada como pendiente de
+laboratorio; el diagrama P2 se difiere según la prioridad de recorte 3.
 **Objetivo:** cerrar la parte 2.
 
 Entregables:
@@ -344,6 +347,24 @@ Criterio de salida:
 - Arranque UEFI y BIOS documentado.
 - No quedan procesos, montajes ni descriptores colgados.
 - P2 queda registrada en `Evidencias.md`.
+
+Implementación:
+
+- Se integró la rama de WP15 en `main` y se resolvieron los conflictos de
+  documentación; `prepare` y `prep_controller_p2` pasan a formar parte del
+  mismo árbol que la UI de WP14.
+- Se alineó la detección BIOS de `ImageProbe` con el SYSLINUX incrustado de
+  WP12: una ISO con `isolinux.cfg`/`syslinux.cfg` visible ya no se rechaza en
+  `prepare`, y la validación y `capabilities` ven el mismo soporte.
+- `UiFormat` cubre las seis etapas nuevas de WP13, antes ausentes en el
+  formateador de la UI; la compilación queda sin avisos del compilador. La
+  suite `ui_flow_p2` comprueba las etiquetas, su orden de progreso y el mapeo
+  de cada etapa al wizard.
+- `Evidencias.md` registra el build, la corrida 46/46 en WSL, los hashes de la
+  fixture y de los cuatro medios, los cinco arranques UEFI y los dos BIOS, la
+  comprobación de limpieza y el estado pendiente de la prueba física.
+- `Prueba-fisica.md` conserva el checklist completo y `Guion-demo.md` añade la
+  reproducción headless. `README.md` y `docs/p2/README.md` reflejan el cierre.
 
 ## 4. Dependencias
 

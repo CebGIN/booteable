@@ -1,6 +1,6 @@
 # Parte 2 · Preparador de medios USB booteables
 
-Estado: **WP8–WP15 implementados; WP16 pendiente**.
+Estado: **WP8–WP16 entregados** (tag `entrega-p2`). Prueba física pendiente de laboratorio.
 Alcance: **FAT32 + FAT16**, sin exFAT ni perfil Windows específico.
 
 Este directorio contiene la documentación de la segunda parte de la asignatura.
@@ -82,7 +82,7 @@ reconocida, pero no la inspecciona ni configura su arranque.
 | Runner, raw y controlador | Implementado (WP13) |
 | UI simple | Implementado (WP14) |
 | Pruebas, fixtures y CLI mínimo | Implementado (WP15) |
-| Integración y entrega | Pendiente (WP16) |
+| Integración y entrega | Entregado (WP16) |
 
 WP11 agrega `PartitionLayout`, `MbrWriter`, `GptWriter`, `MediaImageBuilder` y
 `MediaVerifier` para construir y releer una imagen extraída completa. La
@@ -109,6 +109,15 @@ antes de escribir un archivo regular de destino, sin root ni USB. Las suites
 de combinaciones, los rechazos, la corrupción del cargador y el determinismo.
 `make-test-iso.py` y `run-qemu.sh --firmware` ya cubrían sus entregables y se
 reutilizan sin cambios.
+
+WP16 integra WP15 en `main`, alinea la detección BIOS con el SYSLINUX incrustado,
+cubre las etiquetas de las seis etapas P2 en `ui_flow_p2` y documenta la entrega:
+`Evidencias.md` registra el build, las 46 suites en verde, los hashes de los
+medios y los arranques UEFI/BIOS; `Prueba-fisica.md`
+conserva el checklist para el laboratorio y `Guion-demo.md` incluye la
+reproducción headless. La prueba física no se ejecutó en este entorno y se
+reporta como pendiente. El diagrama P2 queda diferido por la prioridad de
+recorte 3 del plan.
 
 La documentación se escribió antes de implementar para fijar el alcance y evitar
 que la UI o las pruebas inventen reglas que el dominio no valida.

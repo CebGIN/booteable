@@ -131,9 +131,9 @@ void run_media_builder_tests() {
 
     const std::vector<MediaSourceFile> sources = {
         MediaSourceFile{"EFI/BOOT/BOOTX64.EFI", efi_source, 0,
-                        efi_bytes.size()},
+                        efi_bytes.size(), {}},
         MediaSourceFile{"docs/Guia de uso.txt", text_source, 0,
-                        text_bytes.size()},
+                        text_bytes.size(), {}},
     };
 
     // --- GPT + UEFI + FAT32 ------------------------------------------------

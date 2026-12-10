@@ -1,6 +1,6 @@
 # Arquitectura · Parte 2
 
-Estado: **WP8–WP15 implementados; WP16 pendiente**.
+Estado: **WP8–WP16 entregados** (tag `entrega-p2`). Prueba física pendiente de laboratorio.
 Documento relacionado: [`Requerimientos.md`](Requerimientos.md) · [`Matriz-compatibilidad.md`](Matriz-compatibilidad.md).
 
 ## 1. Principios
@@ -664,3 +664,20 @@ docs/p2/       esta documentación
 - Un fallo, cancelación o desconexión deja el medio como incompleto.
 - No se firma ni se modifica Secure Boot.
 - No se escribe en discos internos ni se permite forzar un destino rechazado.
+
+## 17. Cierre de la entrega (WP16)
+
+- `main` integra WP12, WP13, WP14 y WP15; la rama de WP15 se incorporó con sus
+  conflictos de documentación resueltos y sus suites registradas en CTest.
+- La detección de arranque BIOS considera visible tanto `isolinux.bin` como
+  `isolinux.cfg`/`syslinux.cfg`: el cargador real viaja incrustado y se instala
+  en el medio, así que validación, capacidades y planificación usan el mismo
+  criterio.
+- `UiFormat` traduce las etapas de WP13 (`Inspecting`, `Planning`,
+  `Partitioning`, `Formatting`, `Copying`, `ConfiguringBoot`) para el wizard
+  histórico y la UI simple; ninguna etapa queda como "Desconocido".
+- La verificación final se ejecuta sin hardware: 46 suites, incluidos los
+  arranques UEFI/BIOS en QEMU. La prueba física se programa en laboratorio
+  después de esa corrida y no se declara realizada.
+- El tag anotado `entrega-p2` marca el estado documentado de la entrega.
+

@@ -4,6 +4,11 @@ Esta prueba se ejecuta en un equipo de laboratorio autorizado. No se usan discos
 del sistema ni equipos ajenos. La USB debe ser dedicada y su contenido debe estar
 respaldado o no ser necesario.
 
+**Estado WP16:** checklist completo y listo; ejecución **pendiente**. Antes de
+conectar cualquier USB pasaron las 46 suites headless y los arranques UEFI/BIOS
+en QEMU (ver [`Evidencias.md`](Evidencias.md)). No se manipuló hardware en el
+entorno de integración, así que ningún caso P2-Fxx se reporta como realizado.
+
 ## 1. Materiales
 
 - USB de laboratorio de al menos 8 GB.
