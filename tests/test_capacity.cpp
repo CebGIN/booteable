@@ -1,5 +1,10 @@
 #include "domain/Validation.hpp"
 
+#include <cstdint>
+#include <limits>
+#include <string>
+#include <vector>
+
 #include "TestHarness.hpp"
 
 namespace {
@@ -15,10 +20,10 @@ using booteable::PartitionScheme;
 using booteable::PrepMode;
 
 constexpr std::uint64_t kMib = 1024ull * 1024ull;
+constexpr std::uint64_t kGib = 1024ull * kMib;
 
 MediaConfig make_media(PrepMode mode, FileSystemKind fs = FileSystemKind::Fat32,
-                       std::uint64_t size_bytes = 16ull * 1024ull * 1024ull *
-                                                  1024ull) {
+                       std::uint64_t size_bytes = 16ull * 1024ull * kMib) {
     MediaConfig config;
     config.device.path = "/dev/sdb";
     config.device.by_id = "/dev/disk/by-id/usb-Test_0001";
@@ -76,11 +81,12 @@ void run_capacity_tests() {
             config, make_image(200ull * kMib, ImageKind::RawMbr));
         CHECK(!estimate.ok);
         CHECK(contains(estimate.error, "Se necesitan"));
-        CHECK(contains(estimate.error, "128 MiB"));
+        CHECK(contains(estimate.error, booteable::bytes_text(128ull * kMib)));
     }
 
     {
-        // Extracción: el requerido incluye partición, FAT y respaldo GPT.
+        // Extracción: el requerido incluye partición, FAT, cargador,
+        // configuración, margen de seguridad y respaldo GPT.
         const MediaConfig config = make_media(
             PrepMode::IsoExtract, FileSystemKind::Fat32, 512ull * kMib);
         const CapacityEstimate estimate =
@@ -88,6 +94,11 @@ void run_capacity_tests() {
         CHECK(estimate.ok);
         CHECK_EQ(estimate.payload_bytes, 100ull * kMib);
         CHECK(estimate.required_bytes > estimate.payload_bytes);
+        CHECK(estimate.overhead_bytes > booteable::kMediaAlignmentBytes);
+        CHECK(estimate.required_bytes >=
+              booteable::kMediaAlignmentBytes +
+                  booteable::kFat32MinClusters * 512ull +
+                  booteable::kMediaAlignmentBytes);
         CHECK_EQ(estimate.max_file_bytes, booteable::kFatMaxFileBytes);
         CHECK(estimate.free_after_bytes > 0);
     }
@@ -99,7 +110,53 @@ void run_capacity_tests() {
             booteable::estimate(config, make_image(1024ull * kMib));
         CHECK(!estimate.ok);
         CHECK(contains(estimate.error, "Se necesitan"));
-        CHECK(contains(estimate.error, "64 MiB"));
+        CHECK(contains(estimate.error, booteable::bytes_text(64ull * kMib)));
+    }
+
+    {
+        // FAT16 no entra aunque el destino sobre: el motivo debe ser el FS,
+        // no la capacidad del dispositivo.
+        const MediaConfig config =
+            make_media(PrepMode::IsoExtract, FileSystemKind::Fat16);
+        const CapacityEstimate estimate =
+            booteable::estimate(config, make_image(5ull * kGib));
+        CHECK(!estimate.ok);
+        CHECK(contains(estimate.error, "FAT16"));
+        CHECK(!contains(estimate.error, "Se necesitan"));
+    }
+
+    {
+        // FAT32 también tiene un tamaño máximo propio, independiente del
+        // destino. Se distingue de "capacidad insuficiente".
+        const std::uint64_t maximum_volume =
+            booteable::kFat32MaxClusters * 65536ull;
+        const MediaConfig config = make_media(
+            PrepMode::IsoExtract, FileSystemKind::Fat32, maximum_volume);
+        const CapacityEstimate estimate =
+            booteable::estimate(config, make_image(maximum_volume));
+        CHECK(!estimate.ok);
+        CHECK(contains(estimate.error, "FAT32"));
+        CHECK(!contains(estimate.error, "Se necesitan"));
+    }
+
+    {
+        // FAT32 exige al menos 65 525 clústeres. Con 40 MiB el volumen mínimo
+        // entra; con 32 MiB el plan es válido pero no cabe en el destino.
+        const MediaConfig large = make_media(
+            PrepMode::IsoExtract, FileSystemKind::Fat32, 40ull * kMib);
+        const CapacityEstimate fits =
+            booteable::estimate(large, make_image(1ull * kMib));
+        CHECK(fits.ok);
+        CHECK(fits.required_bytes >=
+              booteable::kFat32MinClusters * 512ull);
+
+        const MediaConfig small = make_media(
+            PrepMode::IsoExtract, FileSystemKind::Fat32, 32ull * kMib);
+        const CapacityEstimate no_space =
+            booteable::estimate(small, make_image(1ull * kMib));
+        CHECK(!no_space.ok);
+        CHECK(contains(no_space.error, "Se necesitan"));
+        CHECK(!contains(no_space.error, "no entra en FAT32"));
     }
 
     {
@@ -118,8 +175,7 @@ void run_capacity_tests() {
     {
         // Exactamente 4 GiB − 1 entra si el destino tiene espacio.
         const MediaConfig config = make_media(
-            PrepMode::IsoExtract, FileSystemKind::Fat32,
-            8ull * 1024ull * 1024ull * 1024ull);
+            PrepMode::IsoExtract, FileSystemKind::Fat32, 8ull * kGib);
         std::vector<MediaFile> files;
         files.push_back(MediaFile{"max.bin", booteable::kFatMaxFileBytes, 0,
                                   {}});
@@ -130,37 +186,10 @@ void run_capacity_tests() {
     }
 
     {
-        // FAT16 no admite un volumen de 5 GiB aunque el destino sea grande.
-        const MediaConfig config =
-            make_media(PrepMode::IsoExtract, FileSystemKind::Fat16);
-        const CapacityEstimate estimate =
-            booteable::estimate(config, make_image(5ull * 1024ull * kMib));
-        CHECK(!estimate.ok);
-        CHECK(contains(estimate.error, "FAT16"));
-    }
-
-    {
         const MediaConfig config =
             make_media(PrepMode::IsoExtract, FileSystemKind::Fat16);
         const CapacityEstimate estimate =
             booteable::estimate(config, make_image(100ull * kMib));
-        CHECK(estimate.ok);
-    }
-
-    {
-        // FAT32 exige un volumen mínimo: 16 MiB no alcanzan.
-        const MediaConfig config = make_media(
-            PrepMode::IsoExtract, FileSystemKind::Fat32, 16ull * kMib);
-        const CapacityEstimate estimate =
-            booteable::estimate(config, make_image(1ull * kMib));
-        CHECK(!estimate.ok);
-        CHECK(contains(estimate.error, "Se necesitan"));
-    }
-
-    {
-        const MediaConfig config = make_media(PrepMode::IsoExtract);
-        const CapacityEstimate estimate =
-            booteable::estimate(config, make_image(100ull * kMib), {});
         CHECK(estimate.ok);
     }
 
@@ -189,6 +218,50 @@ void run_capacity_tests() {
     }
 
     {
+        // El builtin ignora la ISO elegida: ni la agranda ni la achica.
+        const MediaConfig config = make_media(
+            PrepMode::Builtin, FileSystemKind::Fat32, 128ull * kMib);
+        const CapacityEstimate estimate = booteable::estimate(
+            config, make_image(5ull * kGib));
+        CHECK(estimate.ok);
+        CHECK_EQ(estimate.required_bytes,
+                 booteable::default_esp_bytes(config.device.logical_sector));
+    }
+
+    {
+        // Una imagen pequeña no puede hacer pasar un destino que no entra en
+        // la geometría P1.
+        const MediaConfig config = make_media(
+            PrepMode::Builtin, FileSystemKind::Fat32, 1ull * kMib);
+        const CapacityEstimate estimate = booteable::estimate(
+            config, make_image(1ull * kMib));
+        CHECK(!estimate.ok);
+        CHECK(contains(estimate.error, booteable::bytes_text(64ull * kMib)));
+    }
+
+    {
+        // FAT32 con sector de 512 B no puede superar los 32 bits de
+        // BPB_TotSec32, aunque la cantidad de clústeres permita más.
+        const MediaConfig config = make_media(
+            PrepMode::IsoExtract, FileSystemKind::Fat32, 8192ull * kGib);
+        const CapacityEstimate estimate = booteable::estimate(
+            config, make_image(4096ull * kGib));
+        CHECK(!estimate.ok);
+        CHECK(contains(estimate.error, "FAT32"));
+        CHECK(!contains(estimate.error, "Se necesitan"));
+    }
+
+    {
+        // Con sector de 4096 B el mismo volumen de 4 TiB sí entra en FAT32.
+        MediaConfig config = make_media(
+            PrepMode::IsoExtract, FileSystemKind::Fat32, 8192ull * kGib);
+        config.device.logical_sector = 4096;
+        const CapacityEstimate estimate = booteable::estimate(
+            config, make_image(4096ull * kGib));
+        CHECK(estimate.ok);
+    }
+
+    {
         MediaConfig config = make_media(PrepMode::IsoExtract);
         config.format.cluster_bytes = 1000;
         const CapacityEstimate estimate =
@@ -197,6 +270,75 @@ void run_capacity_tests() {
         CHECK_EQ(estimate.error,
                  std::string("El clúster debe ser una potencia de dos entre "
                              "512 B y 64 KiB."));
+    }
+
+    {
+        // Un clúster explícito válido por potencia de dos pero demasiado grande
+        // para el volumen no debe fingir que entra en FAT32.
+        MediaConfig config = make_media(
+            PrepMode::IsoExtract, FileSystemKind::Fat32, 16ull * kGib);
+        config.format.cluster_bytes = 4096;
+        const CapacityEstimate estimate =
+            booteable::estimate(config, make_image(100ull * kMib));
+        CHECK(!estimate.ok);
+        CHECK(contains(estimate.error, "clúster elegido"));
+        CHECK(contains(estimate.error, "FAT32"));
+    }
+
+    {
+        // La aritmética de capacidad no se desborda con UINT64_MAX.
+        const std::uint64_t maximum =
+            std::numeric_limits<std::uint64_t>::max();
+        const MediaConfig config =
+            make_media(PrepMode::IsoExtract, FileSystemKind::Fat32, maximum);
+        const CapacityEstimate estimate =
+            booteable::estimate(config, make_image(maximum));
+        CHECK(!estimate.ok);
+        CHECK(!estimate.error.empty());
+        CHECK_EQ(estimate.required_bytes, 0ull);
+    }
+
+    {
+        const std::uint64_t maximum =
+            std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t out = 1234;
+        CHECK(!booteable::checked_add(maximum, 1, out));
+        CHECK_EQ(out, 1234ull);
+        CHECK(!booteable::checked_add(maximum, 1).has_value());
+        const auto add_ok = booteable::checked_add(maximum - 1, 1);
+        CHECK(add_ok.has_value());
+        CHECK_EQ(add_ok.value_or(0), maximum);
+
+        CHECK(!booteable::checked_mul(maximum, 2, out));
+        CHECK_EQ(out, 1234ull);
+        CHECK(!booteable::checked_mul(maximum, 2).has_value());
+        const auto mul_ok = booteable::checked_mul(maximum, 1);
+        CHECK(mul_ok.has_value());
+        CHECK_EQ(mul_ok.value_or(0), maximum);
+
+        CHECK(!booteable::checked_round_up(maximum, 4096, out));
+        CHECK_EQ(out, 1234ull);
+        CHECK(!booteable::checked_round_up(maximum, 4096).has_value());
+        const auto round_ok = booteable::checked_round_up(4095, 4096);
+        CHECK(round_ok.has_value());
+        CHECK_EQ(round_ok.value_or(0), 4096ull);
+        const auto round_top = booteable::checked_round_up(maximum - 2, 2);
+        CHECK(round_top.has_value());
+        CHECK_EQ(round_top.value_or(0), maximum - 1);
+        const auto round_zero = booteable::checked_round_up(4096, 0);
+        CHECK(round_zero.has_value());
+        CHECK_EQ(round_zero.value_or(0), 4096ull);
+    }
+
+    {
+        CHECK_EQ(booteable::bytes_text(0), std::string("0 B"));
+        CHECK_EQ(booteable::bytes_text(512), std::string("512 B"));
+        CHECK_EQ(booteable::bytes_text(1024), std::string("1.0 KiB"));
+        CHECK_EQ(booteable::bytes_text(1536), std::string("1.5 KiB"));
+        CHECK_EQ(booteable::bytes_text(1500), std::string("1.5 KiB"));
+        CHECK_EQ(booteable::bytes_text(64ull * kMib),
+                 std::string("64.0 MiB"));
+        CHECK_EQ(booteable::bytes_text(kGib), std::string("1.0 GiB"));
     }
 
     {

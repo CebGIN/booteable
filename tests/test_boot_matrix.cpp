@@ -10,6 +10,7 @@ using booteable::FirmwareTarget;
 using booteable::ImageInfo;
 using booteable::ImageKind;
 using booteable::MediaConfig;
+using booteable::MediaFile;
 using booteable::PartitionScheme;
 using booteable::PrepMode;
 using booteable::ValidationReport;
@@ -181,6 +182,19 @@ void run_boot_matrix_tests() {
     }
 
     {
+        // Hybrid solo describe la imagen; no es un destino de extracción.
+        const MediaConfig config = make_media(
+            PrepMode::IsoExtract, PartitionScheme::Mbr,
+            FirmwareTarget::Hybrid);
+        const ValidationReport report =
+            booteable::validate_media_config(config, make_iso());
+        CHECK(!report.ok());
+        CHECK(has_issue(report, "target"));
+        CHECK_EQ(issue_message(report, "target"),
+                 std::string("En extracción elegí BIOS o UEFI."));
+    }
+
+    {
         // UDF se detecta, pero no se extrae.
         MediaConfig config = make_media();
         ImageInfo image = make_iso(BootSupport::Uefi);
@@ -248,6 +262,65 @@ void run_boot_matrix_tests() {
         CHECK(has_issue(report, "image.size_bytes"));
         CHECK(contains(issue_message(report, "image.size_bytes"),
                        "La imagen mide"));
+    }
+
+    {
+        // El builtin no depende de la imagen elegida: una ISO de 5 GiB no
+        // agranda la geometría P1 ni hace fallar un destino de 128 MiB.
+        const MediaConfig config = make_media(
+            PrepMode::Builtin, PartitionScheme::Gpt, FirmwareTarget::Uefi,
+            FileSystemKind::Fat32, 128ull * 1024ull * 1024ull);
+        const ImageInfo image =
+            make_iso(BootSupport::Bios | BootSupport::Uefi,
+                     5ull * 1024ull * 1024ull * 1024ull);
+        CHECK(booteable::validate_media_config(config, image).ok());
+    }
+
+    {
+        // Tampoco una imagen diminuta puede hacer pasar un destino que no
+        // entra en la geometría P1.
+        const MediaConfig config = make_media(
+            PrepMode::Builtin, PartitionScheme::Gpt, FirmwareTarget::Uefi,
+            FileSystemKind::Fat32, 1024ull * 1024ull);
+        const ImageInfo image =
+            make_iso(BootSupport::Uefi, 1024ull * 1024ull);
+        const ValidationReport report =
+            booteable::validate_media_config(config, image);
+        CHECK(!report.ok());
+        CHECK(has_issue(report, "capacity"));
+        CHECK(contains(issue_message(report, "capacity"), "64.0 MiB"));
+    }
+
+    {
+        // La lista de archivos evita rechazar una ISO que no cabe entera si
+        // el contenido extraído sí entra en el destino.
+        const MediaConfig config = make_media(
+            PrepMode::IsoExtract, PartitionScheme::Gpt, FirmwareTarget::Uefi,
+            FileSystemKind::Fat32, 8ull * 1024ull * 1024ull * 1024ull);
+        const ImageInfo image = make_iso(
+            BootSupport::Uefi, 8500ull * 1024ull * 1024ull);
+        const std::vector<MediaFile> files{
+            MediaFile{"payload.bin", 3ull * 1024ull * 1024ull * 1024ull, 0,
+                      {}}};
+        CHECK(booteable::validate_media_config(config, image, files).ok());
+    }
+
+    {
+        // El límite de 4 GiB − 1 por archivo se aplica al validar con la lista
+        // completa, no solo al estimar por separado.
+        const MediaConfig config = make_media(
+            PrepMode::IsoExtract, PartitionScheme::Gpt, FirmwareTarget::Uefi,
+            FileSystemKind::Fat32, 16ull * 1024ull * 1024ull * 1024ull);
+        const ImageInfo image = make_iso(
+            BootSupport::Uefi, 5ull * 1024ull * 1024ull * 1024ull);
+        const std::vector<MediaFile> files{MediaFile{
+            "big.bin", booteable::kFatMaxFileBytes + 1, 0, {}}};
+        const ValidationReport report =
+            booteable::validate_media_config(config, image, files);
+        CHECK(!report.ok());
+        CHECK(has_issue(report, "capacity"));
+        CHECK(contains(issue_message(report, "capacity"), "big.bin"));
+        CHECK(contains(issue_message(report, "capacity"), "4 GiB − 1"));
     }
 
     {

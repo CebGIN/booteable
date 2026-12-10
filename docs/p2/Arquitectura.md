@@ -241,17 +241,19 @@ public:
         (void)directory;
         return {};
     }
-    virtual ValidationReport validate_media(const MediaConfig& config,
-                                            const ImageInfo& image) {
-        return validate_media_config(config, image);
+    virtual ValidationReport validate_media(
+        const MediaConfig& config, const ImageInfo& image,
+        const std::vector<MediaFile>& files = {}) {
+        return validate_media_config(config, image, files);
     }
     virtual CapabilityReport capabilities(const ImageInfo& image,
                                           const MediaConfig& config) {
         return booteable::capabilities(image, config);
     }
     virtual CapacityEstimate estimate(const MediaConfig& config,
-                                      const ImageInfo& image) {
-        return booteable::estimate(config, image);
+                                      const ImageInfo& image,
+                                      const std::vector<MediaFile>& files = {}) {
+        return booteable::estimate(config, image, files);
     }
     virtual bool start_media(const MediaConfig& config) {
         (void)config;
@@ -411,6 +413,10 @@ puede copiar igual.
 Límites:
 
 - FAT32: mínimo 65 525 clústeres; archivo máximo 4 GiB − 1.
+- FAT32 no puede pasar de `0xFFFFFFFF × sector`: ~2 TiB con 512 B y ~16 TiB
+  con 4096 B, aunque la cantidad de clústeres permita más.
+- El clúster no puede ser menor que el sector lógico; `fit_fat` arranca en
+  `max(512 B, sector)`.
 - FAT16: volumen máximo dependiente del clúster (hasta 4 GiB con 64 KiB);
   archivo máximo 4 GiB − 1.
 - La FAT se escribe por entrada; no se reserva el volumen completo en RAM.

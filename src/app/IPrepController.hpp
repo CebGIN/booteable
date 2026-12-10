@@ -67,9 +67,10 @@ public:
         return {};
     }
 
-    virtual ValidationReport validate_media(const MediaConfig& config,
-                                            const ImageInfo& image) {
-        return booteable::validate_media_config(config, image);
+    virtual ValidationReport validate_media(
+        const MediaConfig& config, const ImageInfo& image,
+        const std::vector<MediaFile>& files = {}) {
+        return booteable::validate_media_config(config, image, files);
     }
 
     virtual CapabilityReport capabilities(const ImageInfo& image,
@@ -78,8 +79,9 @@ public:
     }
 
     virtual CapacityEstimate estimate(const MediaConfig& config,
-                                      const ImageInfo& image) {
-        return booteable::estimate(config, image);
+                                      const ImageInfo& image,
+                                      const std::vector<MediaFile>& files = {}) {
+        return booteable::estimate(config, image, files);
     }
 
     virtual bool start_media(const MediaConfig& config) {

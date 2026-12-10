@@ -1,11 +1,42 @@
 #include "app/FakePrepController.hpp"
 
+#include <filesystem>
 #include <utility>
+#include <vector>
 
 #include "domain/Validation.hpp"
 
 namespace booteable {
 namespace {
+
+std::vector<std::filesystem::path> path_components(
+    const std::filesystem::path& path) {
+    std::vector<std::filesystem::path> components;
+    for (const std::filesystem::path& part : path.lexically_normal()) {
+        if (!part.empty() && part != std::filesystem::path(".")) {
+            components.push_back(part);
+        }
+    }
+    return components;
+}
+
+// Compara componentes de ruta, no prefijos de texto: "/media/usb" no contiene
+// a "/media/usb2/foto.iso". Solo se consideran archivos directamente dentro del
+// directorio pedido.
+bool is_direct_child(const std::filesystem::path& directory,
+                     const std::filesystem::path& candidate) {
+    const std::vector<std::filesystem::path> parent = path_components(directory);
+    const std::vector<std::filesystem::path> child = path_components(candidate);
+    if (parent.empty() || child.size() != parent.size() + 1) {
+        return false;
+    }
+    for (std::size_t index = 0; index < parent.size(); ++index) {
+        if (parent[index] != child[index]) {
+            return false;
+        }
+    }
+    return true;
+}
 
 DeviceInfo make_device(std::string path, std::string by_id, std::string model,
                        std::string serial, std::uint64_t size_bytes,
@@ -160,8 +191,11 @@ ImageInfo FakePrepController::inspect_image(const std::string& path,
 
 std::vector<std::string> FakePrepController::image_candidates(
     const std::string& directory) {
-    if (!last_image_.path.empty() && !directory.empty() &&
-        last_image_.path.rfind(directory, 0) == 0) {
+    if (directory.empty() || last_image_.path.empty()) {
+        return {};
+    }
+    if (is_direct_child(std::filesystem::path(directory),
+                        std::filesystem::path(last_image_.path))) {
         return {last_image_.path};
     }
     return {};

@@ -2,11 +2,34 @@
 #define BOOTEABLE_DOMAIN_VALIDATION_HPP
 
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include "domain/Types.hpp"
 
 namespace booteable {
+
+// Aritmética sin desbordamiento para capacidad. La variante con `out` devuelve
+// false y deja `out` intacto si la operación no cabe en uint64_t. Las variantes
+// con optional devuelven nullopt en el mismo caso.
+bool checked_add(std::uint64_t left, std::uint64_t right, std::uint64_t& out);
+bool checked_mul(std::uint64_t left, std::uint64_t right, std::uint64_t& out);
+// Redondea hacia arriba al múltiplo de `alignment`. Con alignment == 0 devuelve
+// el valor sin cambios, igual que la geometría histórica de P1.
+bool checked_round_up(std::uint64_t value, std::uint64_t alignment,
+                      std::uint64_t& out);
+
+std::optional<std::uint64_t> checked_add(std::uint64_t left,
+                                         std::uint64_t right);
+std::optional<std::uint64_t> checked_mul(std::uint64_t left,
+                                         std::uint64_t right);
+std::optional<std::uint64_t> checked_round_up(std::uint64_t value,
+                                              std::uint64_t alignment);
+
+// Texto de capacidad unificado para mensajes de dominio: B, KiB, MiB o GiB con
+// un decimal. Nunca imprime bytes crudos por encima de 1 KiB.
+std::string bytes_text(std::uint64_t bytes);
 
 // Tamaño de sector lógico que el proyecto sabe formatear.
 bool is_supported_sector(std::uint32_t logical_sector);
@@ -34,8 +57,12 @@ ValidationReport validate(const PrepConfig& config, std::uint64_t efi_bytes);
 // --- Parte 2 -------------------------------------------------------------------
 // Valida solo la combinación imagen/modo/esquema/arranque/FS y la capacidad.
 // No abre archivos ni dispositivos. Los mensajes de rechazo son estables.
-ValidationReport validate_media_config(const MediaConfig& config,
-                                       const ImageInfo& image);
+// `files` es opcional: si se conoce el contenido extraído, la capacidad se
+// calcula sobre su suma y se aplica el límite de 4 GiB − 1 por archivo; si no,
+// se usa el tamaño de la imagen como cota superior.
+ValidationReport validate_media_config(
+    const MediaConfig& config, const ImageInfo& image,
+    const std::vector<MediaFile>& files = {});
 
 // Opciones que la UI puede ofrecer para la imagen y configuración actuales.
 CapabilityReport capabilities(const ImageInfo& image, const MediaConfig& config);
