@@ -32,8 +32,8 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 | 2026-12-10 | `b27dd75` | `ctest --test-dir build -j4 --output-on-failure` | 36/36 OK en la rama de WP14 antes de integrar WP12/WP13 (agrega `ui_flow_p2` y `ui_scene_p2`) | 64.64 s |
 | 2026-12-10 | `5eedf0c` | `ctest --test-dir build -j4 --output-on-failure` | 44/44 OK tras integrar WP12 y WP13 (incluye `ui_flow_p2`, `ui_scene_p2`, `boot_provisioner`, `raw_flasher`, `runner_media`, `media_cli`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 149.27 s |
 | 2026-12-10 | `63768ca` | `ctest --test-dir build -j4 --output-on-failure` | 46/46 OK tras integrar WP15 y corregir el soporte BIOS desde configuración visible (incluye `prepare_cli`, `prep_controller_p2`, QEMU/OVMF, los cuatro `qemu_boot_media_*`, Secure Boot y 4Kn) | 140.53 s |
-| 2026-12-10 | `de75e1d` | `cmake -S . -B build-wp16 -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp16 -j4` | OK; sin avisos del compilador (sólo `clock skew` de `/mnt/c` en WSL) | — |
-| 2026-12-10 | `de75e1d` | `ctest --test-dir build-wp16 -j4 --output-on-failure` | **46/46 OK**: WP8–WP15 integrados, incluye `prepare_cli`, `prep_controller_p2`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn | 311.92 s |
+| 2026-12-10 | `7aa60d2` | `cmake -S . -B build-wp16-final -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp16-final -j4` | OK; sin avisos del compilador (sólo `clock skew` de `/mnt/c` en WSL) | — |
+| 2026-12-10 | `7aa60d2` | `ctest --test-dir build-wp16-final -j4 --output-on-failure` | **46/46 OK** sobre el `main` actualizado (WP15 + fix BIOS), con los cambios WP16 de UI, la cobertura de etapas P2 en `ui_flow_p2` y la documentación; incluye `prepare_cli`, `prep_controller_p2`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn | 323.58 s |
 
 La corrida `ad407fd` es la integración de WP9 + WP10 + WP11. `MediaImageBuilder`
 usa el `FatBuilder`/`FatLayout` de WP10 y `MediaVerifier` de WP11; no queda una
@@ -94,7 +94,7 @@ Los binarios de `assets/syslinux/` se incrustan con
 
 | Suite | Casos | Resultado |
 |---|---|---|
-| `ui_flow_p2` | Inspección y opciones dinámicas, raw, capacidad, motivos BIOS/GPT, confirmación obligatoria, pausa antes de escribir, cancelación incompleta y resultado verificado | OK |
+| `ui_flow_p2` | Inspección y opciones dinámicas, raw, capacidad, motivos BIOS/GPT, confirmación obligatoria, pausa antes de escribir, cancelación incompleta, resultado verificado y etiquetas/mapeo de las seis etapas P2 | OK |
 | `ui_scene_p2` | Escenas declarativas, widgets, layouts 80×24 y 120×40, confirmación y progreso dentro de los límites | OK |
 
 La UI simple se abre con `./build/booteable --p2`. El runner real de WP13 atiende
@@ -124,8 +124,8 @@ La integración de WP15 corrigió además `ImageProbe`: una ISO con
 `isolinux.bin`, porque la extracción instala SYSLINUX y reutiliza esa
 configuración. La suite `image_probe` cubre el caso sin El Torito ni binario.
 
-La corrida canónica se ejecutó en WSL Ubuntu 24.04 con código `de75e1d` y
-registró 46/46 en verde. Durante la integración `prepare_cli` falló en
+La corrida canónica del árbol final se ejecutó en WSL Ubuntu 24.04 con código
+`7aa60d2` y registró 46/46 en verde. Durante la integración `prepare_cli` falló en
 `bios_mbr_fat16`: la validación de WP15 exigía un `isolinux.bin` visible, mientras
 WP12 instala SYSLINUX desde los binarios incrustados y sólo necesita
 `isolinux.cfg` en el árbol ISO. `ImageProbe` ahora marca como BIOS-compatible una
@@ -135,8 +135,8 @@ ISO con configuración visible y la suite quedó verde (sección 2.7).
 
 | Imagen | Tamaño | Tipo | BIOS | UEFI | Resultado |
 |---|---|---|---|---|---|
-| `build-wp16/wp12-boot.iso` | 1 583 104 B | ISO9660 | Sí (`isolinux.cfg`) | Sí (`BOOTX64.EFI`) | Extraída en las cuatro combinaciones y arrancada en QEMU |
-| `build-wp16/efi/BOOTX64.EFI` | 9 492 B | PE32+ EFI | — | Sí | Firma `MZ`, marcador `BOOTEABLE-BOOT-OK` |
+| `build-wp16-final/wp12-boot.iso` | 1 583 104 B | ISO9660 | Sí (`isolinux.cfg`) | Sí (`BOOTX64.EFI`) | Extraída en las cuatro combinaciones y arrancada en QEMU |
+| `build-wp16-final/efi/BOOTX64.EFI` | 9 492 B | PE32+ EFI | — | Sí | Firma `MZ`, marcador `BOOTEABLE-BOOT-OK` |
 
 SHA-256 de la fixture: `644f8d006257cd8d0c9139860532b9f89783f09dd689308004d71a6b6d36ef98`.
 SHA-256 del EFI incrustado: `9aafbe5315be852655eaa919b3ee471c1455af3fc2852926305749e376f03292`.
@@ -146,10 +146,10 @@ Debian netinst no se usó: la fixture determinista cubre las mismas rutas sin re
 
 | Medio | Modo | Esquema | Arranque | FS | SHA-256 | Verificado |
 |---|---|---|---|---|---|---|
-| `build-wp16/wp12-uefi-gpt-fat32.img` | ISO | GPT | UEFI | FAT32 | `e13fa02c3a8779ec87299539f046756a8f1557200bc76cf336c1ff258fb70ab0` | Sí |
-| `build-wp16/wp12-uefi-mbr-fat32.img` | ISO | MBR | UEFI | FAT32 | `dd0c6e9026c62165cd373450a09c94b08980f88936d4770c7a7ba216a3a868f6` | Sí |
-| `build-wp16/wp12-bios-mbr-fat16.img` | ISO | MBR | BIOS | FAT16 | `6251b6ecb3556eac3f64ce6224fc5ce0647bd86147410871b95ead2c6f7cd291` | Sí |
-| `build-wp16/wp12-bios-mbr-fat32.img` | ISO | MBR | BIOS | FAT32 | `75f0f3efd7296ed7c3518d1dfffa4cea05680b6af6234099bd260a65917dde20` | Sí |
+| `build-wp16-final/wp12-uefi-gpt-fat32.img` | ISO | GPT | UEFI | FAT32 | `e13fa02c3a8779ec87299539f046756a8f1557200bc76cf336c1ff258fb70ab0` | Sí |
+| `build-wp16-final/wp12-uefi-mbr-fat32.img` | ISO | MBR | UEFI | FAT32 | `dd0c6e9026c62165cd373450a09c94b08980f88936d4770c7a7ba216a3a868f6` | Sí |
+| `build-wp16-final/wp12-bios-mbr-fat16.img` | ISO | MBR | BIOS | FAT16 | `6251b6ecb3556eac3f64ce6224fc5ce0647bd86147410871b95ead2c6f7cd291` | Sí |
+| `build-wp16-final/wp12-bios-mbr-fat32.img` | ISO | MBR | BIOS | FAT32 | `75f0f3efd7296ed7c3518d1dfffa4cea05680b6af6234099bd260a65917dde20` | Sí |
 
 Los cuatro medios tienen 64 MiB y se construyeron con `booteable-image media`
 desde la misma fixture; `prepare_cli` comprueba además el determinismo del
@@ -206,11 +206,11 @@ build/fat-fixtures/fat32.img: 9 files, 11/80628 clusters
 
 | Elemento | Valor |
 |---|---|
-| Código verificado | `de75e1d` (último cambio de código) |
+| Código verificado | `7aa60d2` (último cambio de código y pruebas WP16) |
 | Entrega | Tag anotado `entrega-p2` sobre la documentación final |
 | Entorno | WSL Ubuntu 24.04, GCC 13.3, CMake, Python 3.12, QEMU + OVMF 4M |
-| Build | `cmake -S . -B build-wp16 -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp16 -j4` → OK |
-| CTest | `ctest --test-dir build-wp16 -j4 --output-on-failure` → **46/46 OK**, 311,92 s |
+| Build | `cmake -S . -B build-wp16-final -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp16-final -j4` → OK |
+| CTest | `ctest --test-dir build-wp16-final -j4 --output-on-failure` → **46/46 OK**, 323,58 s |
 | UEFI | `qemu_boot`, `qemu_boot_image`, `qemu_boot_4kn`, `qemu_boot_media_uefi_gpt_fat32`, `qemu_boot_media_uefi_mbr_fat32` → `BOOTEABLE-BOOT-OK` |
 | BIOS | `qemu_boot_media_bios_mbr_fat16`, `qemu_boot_media_bios_mbr_fat32` → `BOOTEABLE-BIOS-OK` |
 | Secure Boot | `qemu_secure_boot` → bloqueo del binario sin firma |
@@ -219,7 +219,7 @@ build/fat-fixtures/fat32.img: 9 files, 11/80628 clusters
 | Descriptores | Sin descriptores de procesos `booteable` colgados |
 | Diagrama P2 | Diferido según la prioridad de recorte 3 del plan |
 
-Comprobación de limpieza ejecutada el 2026-12-10T08:36:02Z:
+Comprobación de limpieza ejecutada el 2026-12-10T09:30:11Z:
 
 ```text
 PROCESOS:
@@ -261,7 +261,9 @@ $ ./build/booteable-image prepare --device build/usb.img \
 - [x] Ejecutar QEMU BIOS (WP12: FAT16 y FAT32, `BOOTEABLE-BIOS-OK`).
 - [x] Probar ISO Linux extraída en UEFI.
 - [x] Probar ISO Linux extraída en BIOS.
-- [x] Integrar WP15 y ejecutar las 46 suites (`de75e1d`).
+- [x] Integrar WP15 y ejecutar las 46 suites (`7aa60d2`).
+- [x] Cubrir las etiquetas de las etapas P2 en `ui_flow_p2` y repetir la
+      corrida completa.
 - [x] Documentar arranque UEFI y BIOS y cerrar el plan WP16.
 - [x] Verificar que no quedan procesos, montajes ni descriptores.
 - [x] Marcar la entrega con el tag `entrega-p2`.

@@ -110,9 +110,10 @@ de combinaciones, los rechazos, la corrupción del cargador y el determinismo.
 `make-test-iso.py` y `run-qemu.sh --firmware` ya cubrían sus entregables y se
 reutilizan sin cambios.
 
-WP16 integra WP15 en `main`, alinea la detección BIOS con el SYSLINUX incrustado
-y documenta la entrega: `Evidencias.md` registra el build, las 46 suites en
-verde, los hashes de los medios y los arranques UEFI/BIOS; `Prueba-fisica.md`
+WP16 integra WP15 en `main`, alinea la detección BIOS con el SYSLINUX incrustado,
+cubre las etiquetas de las seis etapas P2 en `ui_flow_p2` y documenta la entrega:
+`Evidencias.md` registra el build, las 46 suites en verde, los hashes de los
+medios y los arranques UEFI/BIOS; `Prueba-fisica.md`
 conserva el checklist para el laboratorio y `Guion-demo.md` incluye la
 reproducción headless. La prueba física no se ejecutó en este entorno y se
 reporta como pendiente. El diagrama P2 queda diferido por la prioridad de

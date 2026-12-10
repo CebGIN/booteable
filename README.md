@@ -102,8 +102,10 @@ de la CLI para reproducir los tres modos sobre archivos regulares, sin root ni
 USB, y las suites `prep_controller_p2` y `prepare_cli`. **WP16** integra WP15 en
 `main`, corrige la detección BIOS con SYSLINUX incrustado, cubre las etapas P2
 en el formateador de la UI y registra la entrega en `docs/p2/Evidencias.md`.
-La corrida final fue **46/46 en verde** en WSL, con arranques UEFI y BIOS en
-QEMU; la prueba física queda documentada como pendiente de laboratorio.
+La suite `ui_flow_p2` verifica las seis etiquetas nuevas, su orden de progreso y
+su mapeo al wizard. La corrida final fue **46/46 en verde** en WSL, con
+arranques UEFI y BIOS en QEMU; la prueba física queda documentada como pendiente
+de laboratorio.
 
 La ruta de la **parte 1** es **UEFI x86_64** con tabla **GPT** y una **ESP
 FAT32** que contiene `\EFI\BOOT\BOOTX64.EFI`. Es la ruta que el equipo de prueba
@@ -334,7 +336,7 @@ ctest --test-dir build -j4 --output-on-failure
 ```
 
 Las pruebas son headless, no requieren red, root ni una USB real. La corrida
-final de la parte 2 completó **46/46 en 311,92 s** en WSL con cuatro núcleos
+final de la parte 2 completó **46/46 en 323,58 s** en WSL con cuatro núcleos
 (ver [`docs/p2/Evidencias.md`](docs/p2/Evidencias.md)); la parte 1 conserva sus
 tiempos históricos en [`docs/p1/Evidencias.md`](docs/p1/Evidencias.md):
 
@@ -372,8 +374,8 @@ tiempos históricos en [`docs/p1/Evidencias.md`](docs/p1/Evidencias.md):
   cancelación honesta.
 - `prepare_cli`: matriz de extracción, raw, rechazos sin salida, corrupción del
   cargador y determinismo.
-- `ui_flow_p2` y `ui_scene_p2`: selección, confirmación y progreso con layouts
-  de 80×24 y 120×40.
+- `ui_flow_p2` y `ui_scene_p2`: selección, confirmación, progreso con layouts
+  de 80×24 y 120×40, y etiquetas/mapeo de las seis etapas P2 en el wizard.
 - `qemu_boot_media_uefi_gpt_fat32`, `qemu_boot_media_uefi_mbr_fat32`,
   `qemu_boot_media_bios_mbr_fat16` y `qemu_boot_media_bios_mbr_fat32`: extraen
   una ISO de prueba y arrancan el medio en OVMF o SeaBIOS comprobando el

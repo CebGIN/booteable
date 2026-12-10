@@ -357,7 +357,9 @@ Implementación:
   WP12: una ISO con `isolinux.cfg`/`syslinux.cfg` visible ya no se rechaza en
   `prepare`, y la validación y `capabilities` ven el mismo soporte.
 - `UiFormat` cubre las seis etapas nuevas de WP13, antes ausentes en el
-  formateador de la UI; la compilación queda sin avisos del compilador.
+  formateador de la UI; la compilación queda sin avisos del compilador. La
+  suite `ui_flow_p2` comprueba las etiquetas, su orden de progreso y el mapeo
+  de cada etapa al wizard.
 - `Evidencias.md` registra el build, la corrida 46/46 en WSL, los hashes de la
   fixture y de los cuatro medios, los cinco arranques UEFI y los dos BIOS, la
   comprobación de limpieza y el estado pendiente de la prueba física.

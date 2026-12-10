@@ -27,7 +27,7 @@ Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
 | `fsck_fat` | opcional | `fsck.vfat -n` sobre fixtures FAT16/FAT32; se salta con 77 si falta |
 | `partition_layout` | unitaria | MBR/GPT, alineación, solapamientos, tamaños |
 | `media_builder` | integración | Construir, verificar y corromper un medio extraído |
-| `media_verifier` | integración | Cubierta dentro de `media_builder`; suite separada pendiente |
+| `media_verifier` | integración | Cubierta dentro de `media_builder`; no requiere suite separada |
 | `boot_provisioner` | unitaria/integración | Plan UEFI y SYSLINUX, parches de `ldlinux.sys`, MBR/VBR y rechazos |
 | `raw_flasher` | integración | Copia, sync, SHA-256, cola, corrupción, cancelación y desconexión |
 | `runner_media` | integración | Despacho de los tres modos, pausa y extracción real |
@@ -35,7 +35,7 @@ Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
 | `capacity` | unitaria | Espacio, overhead y archivos demasiado grandes |
 | `prep_controller_p2` | integración | Hilos, pausa, cancelación y modos |
 | `prepare_cli` | integración | Matriz y rechazos del CLI `prepare` sin root ni USB |
-| `ui_flow_p2` | unitaria | Pantallas, opciones dinámicas y confirmación |
+| `ui_flow_p2` | unitaria | Pantallas, opciones dinámicas, confirmación y etiquetas de las etapas P2 |
 | `ui_scene_p2` | unitaria | Layouts 80×24 y 120×40 |
 | `media_cli` | integración | Rechazos de `media` y extracción UEFI real |
 
@@ -135,6 +135,21 @@ válidas y el determinismo.
 - corrupción del cargador en la ISO se rechaza antes de escribir;
 - dos preparaciones iguales producen el mismo hash.
 
+### 2.5 Cobertura de WP16
+
+`ui_flow_p2` comprueba el formateador que alimenta la pantalla de progreso:
+
+- las seis etapas nuevas de WP13 (`Inspecting`, `Planning`, `Partitioning`,
+  `Formatting`, `Copying` y `ConfiguringBoot`) tienen etiqueta propia y no caen
+  en `Desconocido`;
+- `progress_step` las agrupa con `Building`, de modo que una etapa anterior se
+  muestra completada cuando la UI ya escribe;
+- `wizard_step_for_stage` las ubica en los pasos Detectar, Particionar o
+  Formatear según corresponda.
+
+La suite usa `FakePrepController`, igual que el resto de WP14, y no toca
+hardware ni requiere QEMU.
+
 ## 3. Pruebas QEMU
 
 | Prueba | Firmware | Qué demuestra |
@@ -220,6 +235,7 @@ ctest --test-dir build -j4 --output-on-failure
 ./build/booteable_tests raw_flasher
 ./build/booteable_tests runner_media
 ./build/booteable_tests prep_controller_p2
+./build/booteable_tests ui_flow_p2
 
 # WP10
 ./build/booteable_tests file_tree

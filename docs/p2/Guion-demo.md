@@ -113,21 +113,21 @@ Esta secuencia acompaña la demo cuando no hay hardware disponible y es la que
 se usó para la evidencia de WP16:
 
 ```bash
-cmake -S . -B build-wp16 -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-wp16 -j4
-ctest --test-dir build-wp16 -j4 --output-on-failure   # 46/46
+cmake -S . -B build-wp16-final -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-wp16-final -j4
+ctest --test-dir build-wp16-final -j4 --output-on-failure   # 46/46
 
 # Inspección y preparación sobre archivos regulares
-./build-wp16/booteable-image inspect --image build-wp16/wp12-boot.iso
-./build-wp16/booteable-image prepare --device build-wp16/demo.img \
-  --image build-wp16/wp12-boot.iso --mode iso --scheme gpt \
+./build-wp16-final/booteable-image inspect --image build-wp16-final/wp12-boot.iso
+./build-wp16-final/booteable-image prepare --device build-wp16-final/demo.img \
+  --image build-wp16-final/wp12-boot.iso --mode iso --scheme gpt \
   --boot uefi --fs fat32 --size-mb 64 --yes
 
 # Arranques reales: UEFI sobre GPT y BIOS sobre MBR
-bash tools/test-qemu-boot-media.sh ./build-wp16/booteable-image python3 \
-  build-wp16 uefi gpt fat32
-bash tools/test-qemu-boot-media.sh ./build-wp16/booteable-image python3 \
-  build-wp16 bios mbr fat16
+bash tools/test-qemu-boot-media.sh ./build-wp16-final/booteable-image python3 \
+  build-wp16-final uefi gpt fat32
+bash tools/test-qemu-boot-media.sh ./build-wp16-final/booteable-image python3 \
+  build-wp16-final bios mbr fat16
 ```
 
 Marcadores esperados: `BOOTEABLE-BOOT-OK` en UEFI y `BOOTEABLE-BIOS-OK` en BIOS.
