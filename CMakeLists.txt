@@ -160,7 +160,10 @@ add_library(booteable_core STATIC
     src/device/FileDeviceWriter.cpp
     src/device/FaultyDeviceWriter.cpp
     src/device/DeviceFlasher.cpp
+    src/device/RawImageFlasher.cpp
+    src/device/MediaImageFlasher.cpp
     src/app/FakePrepController.cpp
+    src/app/MediaPlanner.cpp
     src/app/PrepController.cpp
     src/app/PrepRunner.cpp
     "${EMBEDDED_CPP}"
@@ -278,7 +281,9 @@ add_executable(booteable_tests
     tests/test_ui_scene.cpp
     tests/test_partition_layout.cpp
     tests/test_media_builder.cpp
-    tests/test_boot_provisioner.cpp)
+    tests/test_boot_provisioner.cpp
+    tests/test_raw_flasher.cpp
+    tests/test_runner_media.cpp)
 target_include_directories(booteable_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(booteable_tests PRIVATE booteable_core booteable_ui)
 booteable_warnings(booteable_tests)
@@ -311,7 +316,9 @@ set(BOOTEABLE_TEST_SUITES
     ui_scene
     partition_layout
     media_builder
-    boot_provisioner)
+    boot_provisioner
+    raw_flasher
+    runner_media)
 
 foreach(suite IN LISTS BOOTEABLE_TEST_SUITES)
     add_test(NAME test_${suite} COMMAND booteable_tests ${suite})

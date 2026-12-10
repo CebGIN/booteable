@@ -1,6 +1,6 @@
 # Parte 2 · Preparador de medios USB booteables
 
-Estado: **WP8, WP9, WP10, WP11 y WP12 implementados; WP13–WP16 pendientes**.
+Estado: **WP8–WP13 implementados; WP14–WP16 pendientes**.
 Alcance: **FAT32 + FAT16**, sin exFAT ni perfil Windows específico.
 
 Este directorio contiene la documentación de la segunda parte de la asignatura.
@@ -72,7 +72,7 @@ reconocida, pero no la inspecciona ni configura su arranque.
 | FAT16/FAT32 | Implementado (WP10) |
 | MBR/GPT y constructor del medio | Implementado (WP11) |
 | Arranque UEFI y SYSLINUX BIOS | Implementado (WP12) |
-| Runner, raw y controlador | Pendiente (WP13) |
+| Runner, raw y controlador | Implementado (WP13) |
 | UI simple | Pendiente (WP14) |
 | Pruebas, fixtures y CLI mínimo | Pendiente (WP15) |
 | Integración y entrega | Pendiente (WP16) |
@@ -84,6 +84,17 @@ segunda implementación de FAT en el árbol integrado. WP12 agrega `src/boot/`:
 `BootProvisioner` elige UEFI o BIOS, `UefiBoot` copia `EFI/BOOT/BOOTX64.EFI` y
 `SyslinuxBoot` instala SYSLINUX en MBR, boot sector y `ldlinux.sys` usando los
 binarios de `assets/syslinux/`, incrustados en la compilación.
+
+WP13 agrega `src/device/RawImageFlasher.{hpp,cpp}` para la copia raw por
+bloques con SHA-256 y limpieza de cola, `src/device/MediaImageFlasher.{hpp,cpp}`
+para escribir y verificar el medio extraído por hash de regiones (el
+`ImageVerifier` de P1 no acepta los nombres largos de WP10),
+`src/app/MediaPlanner.{hpp,cpp}` para validar y planificar la extracción, y la
+implementación real de
+`IPrepRunner::run_media` e `IPrepController::start_media`. Los tres modos
+comparten el hilo, la pausa antes de escribir y la cancelación honesta del modo
+integrado. Las suites `raw_flasher` y `runner_media` cubren los tres despachos
+sin USB ni root.
 
 La documentación se escribió antes de implementar para fijar el alcance y evitar
 que la UI o las pruebas inventen reglas que el dominio no valida.

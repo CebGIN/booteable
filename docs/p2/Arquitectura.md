@@ -1,6 +1,6 @@
 # Arquitectura · Parte 2
 
-Estado: **WP8, WP9, WP10, WP11 y WP12 implementados; WP13–WP16 pendientes**.
+Estado: **WP8–WP13 implementados; WP14–WP16 pendientes**.
 Documento relacionado: [`Requerimientos.md`](Requerimientos.md) · [`Matriz-compatibilidad.md`](Matriz-compatibilidad.md).
 
 ## 1. Principios
@@ -51,6 +51,7 @@ La parte 2 extiende la arquitectura de la parte 1 sin romperla:
 │                                      ├── image/MediaImageBuilder            │
 │                                      ├── boot/BootProvisioner               │
 │                                      ├── device/RawImageFlasher             │
+│                                      ├── device/MediaImageFlasher           │
 │                                      ├── device/SafetyPolicy                │
 │                                      └── device/PosixDeviceWriter           │
 │  core/ SHA-256 · CRC32 · Bytes          domain/ tipos y validación          │
@@ -280,7 +281,7 @@ public:
         WaitBeforeWrite wait_before_write = {}) = 0;
 
     // WP8 lo agrega con implementación por defecto para no romper P1; WP13 lo
-    // implementa en PrepRunner.
+    // implementa en PrepRunner con despacho por PrepMode.
     virtual PrepResult run_media(
         const MediaPlan& plan, const std::atomic_bool& cancel,
         const std::function<void(const PrepProgress&)>& progress,
@@ -347,6 +348,15 @@ en RAM ni se copian al dispositivo.
 Se conserva la pausa de la parte 1: después de construir y verificar la imagen
 del medio, antes de abrir la USB. La UI muestra el plan final y el usuario pulsa
 `[ Continuar y escribir ]`. Cancelar en ese punto no toca el dispositivo.
+
+Implementación de WP13: `PrepRunner::run_media` valida el plan y la política
+antes de cualquier apertura; en `IsoExtract` construye y verifica el archivo
+disperso con `MediaImageBuilder` y delega la escritura a `MediaImageFlasher`
+(comparación por regiones, no el `ImageVerifier` de P1); en `Raw` usa
+`RawImageFlasher`. `PrepController::start_media` reutiliza el hilo,
+el mutex, `cancel_` y la pausa de `start`. Las etapas nuevas de `PrepStage` se
+agregaron al final del enum para conservar los valores históricos; el orden
+visible lo fija el mapeo de progreso del runner.
 
 ## 7. Inspección de imágenes
 
@@ -625,7 +635,7 @@ src/
   image/       ImageProbe · MediaImageBuilder · MediaVerifier
   boot/        BootProvisioner · UefiBoot · SyslinuxBoot
   device/      RawImageFlasher + módulos P1
-  app/         PrepRunner P2 · PrepController P2
+  app/         MediaPlanner · PrepRunner P2 · PrepController P2
   ui/          SelectionScene · ConfirmScene · StepScene · ResultScene
   cli/         inspect · prepare + comandos P1
 assets/ui/     booteable_selection.gscene
