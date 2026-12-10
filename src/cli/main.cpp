@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -16,6 +17,8 @@
 #include "device/SysfsBlockDeviceSource.hpp"
 #include "domain/Types.hpp"
 #include "image/BootImageBuilder.hpp"
+#include "image/FileImageSource.hpp"
+#include "image/ImageProbe.hpp"
 #include "image/ImageVerifier.hpp"
 
 #ifndef BOOTEABLE_VERSION
@@ -36,15 +39,18 @@ void print_usage() {
         "Uso:\n"
         "  booteable-image build  --output RUTA [--size-mb N] [--esp-mib N]\n"
         "                         [--label ETIQUETA] [--sector-size 512|4096]\n"
-        "  booteable-image verify --image RUTA\n"
-        "  booteable-image flash  --device RUTA --image RUTA [--yes]\n"
+        "  booteable-image inspect --image RUTA\n"
+        "  booteable-image verify  --image RUTA\n"
+        "  booteable-image flash   --device RUTA --image RUTA [--yes]\n"
         "  booteable-image --help | --version\n"
         "\n"
         "build:  construye MBR + GPT + ESP FAT32 con el BOOTX64.EFI incrustado y\n"
         "        relee la imagen para verificar. El archivo es disperso y tiene\n"
         "        exactamente el tamaño pedido.\n"
-        "verify: relee estructura, CRC, FAT, árbol EFI/BOOT y SHA-256 del binario.\n"
-        "flash:  valida el destino, desmonta, escribe, sincroniza y relee. Sin\n"
+        "inspect: identifica ISO/GPT/MBR, El Torito, cargadores y advertencias sin\n"
+        "         modificar la imagen.\n"
+        "verify:  relee estructura, CRC, FAT, árbol EFI/BOOT y SHA-256 del binario.\n"
+        "flash:   valida el destino, desmonta, escribe, sincroniza y relee. Sin\n"
         "        --yes pide confirmación explícita. Un archivo regular se acepta\n"
         "        como destino de prueba, nunca un disco del sistema.\n";
 }
@@ -209,6 +215,122 @@ int command_verify(const std::vector<std::string>& args) {
     std::cout << "Imagen verificada: " << image << "\n"
               << "  Tamaño: " << manifest.disk_bytes << " bytes\n";
     print_manifest(manifest);
+    return 0;
+}
+
+const char* kind_name(booteable::ImageKind kind) {
+    using booteable::ImageKind;
+    switch (kind) {
+    case ImageKind::Iso9660:
+        return "ISO9660";
+    case ImageKind::IsoHybrid:
+        return "ISO híbrida";
+    case ImageKind::Udf:
+        return "UDF (solo detectada)";
+    case ImageKind::RawGpt:
+        return "imagen raw con GPT";
+    case ImageKind::RawMbr:
+        return "imagen raw con MBR";
+    case ImageKind::Unknown:
+        return "formato desconocido";
+    }
+    return "formato desconocido";
+}
+
+const char* boot_name(booteable::BootSupport boot) {
+    using booteable::BootSupport;
+    const bool bios = booteable::has_boot(boot, BootSupport::Bios);
+    const bool uefi = booteable::has_boot(boot, BootSupport::Uefi);
+    if (bios && uefi) {
+        return "BIOS y UEFI";
+    }
+    if (bios) {
+        return "BIOS";
+    }
+    if (uefi) {
+        return "UEFI";
+    }
+    return "ninguno";
+}
+
+const char* yes_no(bool value) { return value ? "sí" : "no"; }
+
+std::string path_or_none(const std::string& path) {
+    return path.empty() ? "(no encontrado)" : path;
+}
+
+int command_inspect(const std::vector<std::string>& args) {
+    std::string image;
+    for (std::size_t index = 0; index < args.size(); ++index) {
+        if (args[index] == "--image" && index + 1 < args.size()) {
+            image = args[++index];
+        } else {
+            std::cerr << "Opción desconocida o sin valor: " << args[index]
+                      << "\n";
+            return 2;
+        }
+    }
+    if (image.empty()) {
+        std::cerr << "inspect requiere --image RUTA.\n";
+        return 2;
+    }
+
+    booteable::FileImageSource source;
+    std::string error;
+    if (!source.open(image, error)) {
+        std::cerr << "No se pudo abrir la imagen: " << error << "\n";
+        return 1;
+    }
+
+    booteable::ImageProbe inspector;
+    booteable::ImageInfo info;
+    std::vector<booteable::MediaFile> files;
+    if (!inspector.probe(source, info, files, error)) {
+        std::cerr << "No se pudo inspeccionar la imagen: " << error << "\n";
+        return 1;
+    }
+    info.path = image;
+
+    std::uint64_t largest = 0;
+    for (const booteable::MediaFile& file : files) {
+        largest = std::max(largest, file.size_bytes);
+    }
+
+    std::cout << "Imagen inspeccionada: " << info.path << "\n"
+              << "  Tamaño: " << info.size_bytes << " bytes\n"
+              << "  Tipo: " << kind_name(info.kind) << "\n"
+              << "  Sector lógico: " << info.sector_size << " bytes\n"
+              << "  Esquema detectado: "
+              << (info.detected_scheme == booteable::PartitionScheme::Gpt
+                      ? "GPT"
+                      : "MBR")
+              << "\n"
+              << "  Arranque: " << boot_name(info.boot) << "\n"
+              << "  Cargador UEFI: " << path_or_none(info.efi_loader_path)
+              << "\n"
+              << "  Cargador BIOS: " << path_or_none(info.bios_loader_path)
+              << "\n"
+              << "  Etiqueta: "
+              << (info.volume_label.empty() ? "(sin etiqueta)"
+                                            : info.volume_label)
+              << "\n"
+              << "  ISO9660: " << yes_no(info.has_iso9660)
+              << " · Joliet: " << yes_no(info.has_joliet)
+              << " · Rock Ridge: " << yes_no(info.has_rock_ridge)
+              << " · UDF: " << yes_no(info.has_udf) << "\n"
+              << "  Híbrida: " << yes_no(info.hybrid)
+              << " · requiere tamaño exacto: "
+              << yes_no(info.requires_exact_size) << "\n"
+              << "  Archivos: " << files.size() << " · mayor archivo: "
+              << largest << " bytes\n"
+              << "  Límite por archivo FAT: " << booteable::kFatMaxFileBytes
+              << " bytes\n";
+    if (!info.warnings.empty()) {
+        std::cout << "  Advertencias:\n";
+        for (const std::string& warning : info.warnings) {
+            std::cout << "    - " << warning << "\n";
+        }
+    }
     return 0;
 }
 
@@ -498,6 +620,9 @@ int main(int argc, char** argv) {
     }
     if (args[0] == "verify") {
         return command_verify(rest);
+    }
+    if (args[0] == "inspect") {
+        return command_inspect(rest);
     }
     if (args[0] == "flash") {
         return command_flash(rest);
