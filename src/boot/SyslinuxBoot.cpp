@@ -199,8 +199,12 @@ bool read_patch_layout(const std::vector<std::uint8_t>& base, PatchLayout& out,
         out.secptr + static_cast<std::size_t>(out.secptr_count) * 10;
     const std::size_t adv_end =
         out.advptr + static_cast<std::size_t>(kSyslinuxAdvSectors) * 8;
+    const std::size_t sect1_end0 =
+        static_cast<std::size_t>(out.sect1ptr0) + 4;
+    const std::size_t sect1_end1 =
+        static_cast<std::size_t>(out.sect1ptr1) + 4;
     if (extents_end > base.size() || adv_end > base.size() ||
-        out.sect1ptr0 + 4 > kSectorBytes || out.sect1ptr1 + 4 > kSectorBytes) {
+        sect1_end0 > kSectorBytes || sect1_end1 > kSectorBytes) {
         error = "La plantilla de ldlinux.sys declara offsets inválidos.";
         return false;
     }
@@ -352,10 +356,14 @@ bool verify_syslinux_install(const std::filesystem::path& image,
     // sector, que se escriben después de copiarlo.
     for (std::size_t index = 0; index < vbr_code.size(); ++index) {
         const std::size_t offset = kSyslinuxVbrCodeOffset + index;
-        if (offset >= layout.sect1ptr0 && offset < layout.sect1ptr0 + 4) {
+        const std::size_t sect1_begin0 =
+            static_cast<std::size_t>(layout.sect1ptr0);
+        const std::size_t sect1_begin1 =
+            static_cast<std::size_t>(layout.sect1ptr1);
+        if (offset >= sect1_begin0 && offset < sect1_begin0 + 4) {
             continue;
         }
-        if (offset >= layout.sect1ptr1 && offset < layout.sect1ptr1 + 4) {
+        if (offset >= sect1_begin1 && offset < sect1_begin1 + 4) {
             continue;
         }
         if (vbr[offset] != vbr_code[index]) {
