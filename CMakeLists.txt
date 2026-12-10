@@ -104,6 +104,7 @@ add_library(booteable_core STATIC
     src/domain/Validation.cpp
     src/core/Crc32.cpp
     src/core/Sha256.cpp
+    src/fs/FileTree.cpp
     src/image/ImageLayout.cpp
     src/image/GptWriter.cpp
     src/image/ImageFile.cpp
@@ -217,6 +218,7 @@ add_executable(booteable_tests
     tests/test_layout.cpp
     tests/test_gpt.cpp
     tests/test_fat32.cpp
+    tests/test_file_tree.cpp
     tests/test_image_roundtrip.cpp
     tests/test_safety_policy.cpp
     tests/test_sysfs_source.cpp
@@ -241,6 +243,7 @@ set(BOOTEABLE_TEST_SUITES
     layout
     gpt
     fat32
+    file_tree
     image_roundtrip
     safety_policy
     sysfs_source
