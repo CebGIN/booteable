@@ -93,6 +93,31 @@ add_custom_command(
 
 add_custom_target(booteable_embedded DEPENDS "${EMBEDDED_CPP}")
 
+# --- SYSLINUX incrustado ---------------------------------------------------------
+# Los binarios de SYSLINUX viajan en el preparador; nunca se ejecuta `syslinux`
+# en runtime. `assets/syslinux/README.md` documenta su procedencia y SHA-256.
+set(SYSLINUX_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/syslinux")
+set(SYSLINUX_HPP "${GENERATED_DIR}/EmbeddedSyslinux.hpp")
+set(SYSLINUX_CPP "${GENERATED_DIR}/EmbeddedSyslinux.cpp")
+
+add_custom_command(
+    OUTPUT "${SYSLINUX_HPP}" "${SYSLINUX_CPP}"
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-bootloaders.py"
+            --assets "${SYSLINUX_ASSETS_DIR}"
+            --output-dir "${GENERATED_DIR}"
+    DEPENDS
+        "${SYSLINUX_ASSETS_DIR}/mbr.bin"
+        "${SYSLINUX_ASSETS_DIR}/ldlinux.vbr.bin"
+        "${SYSLINUX_ASSETS_DIR}/ldlinux.sys.template"
+        "${SYSLINUX_ASSETS_DIR}/ldlinux.c32"
+        "${SYSLINUX_ASSETS_DIR}/memdisk"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-bootloaders.py"
+    COMMENT "Incrustando SYSLINUX y calculando sus SHA-256"
+    VERBATIM)
+
+add_custom_target(booteable_syslinux_assets DEPENDS "${SYSLINUX_CPP}")
+
 # El target público depende del incrustado para que el comando EFI se ejecute
 # una sola vez, aunque haya varios consumidores en paralelo.
 add_custom_target(bootx64_efi ALL)
@@ -121,6 +146,9 @@ add_library(booteable_core STATIC
     src/partition/PartitionLayout.cpp
     src/partition/MbrWriter.cpp
     src/partition/GptWriter.cpp
+    src/boot/BootProvisioner.cpp
+    src/boot/UefiBoot.cpp
+    src/boot/SyslinuxBoot.cpp
     src/image/MediaImageBuilder.cpp
     src/image/MediaVerifier.cpp
     src/device/DeviceIdentity.cpp
@@ -135,8 +163,9 @@ add_library(booteable_core STATIC
     src/app/FakePrepController.cpp
     src/app/PrepController.cpp
     src/app/PrepRunner.cpp
-    "${EMBEDDED_CPP}")
-add_dependencies(booteable_core booteable_embedded)
+    "${EMBEDDED_CPP}"
+    "${SYSLINUX_CPP}")
+add_dependencies(booteable_core booteable_embedded booteable_syslinux_assets)
 target_include_directories(booteable_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${GENERATED_DIR}")

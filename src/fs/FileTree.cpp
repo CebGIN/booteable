@@ -673,4 +673,9 @@ const FileTreeNode* find_file_node(const FileTree& tree, const std::string& path
     return current;
 }
 
+FileTreeNode* find_file_node(FileTree& tree, const std::string& path) {
+    return const_cast<FileTreeNode*>(
+        find_file_node(static_cast<const FileTree&>(tree), path));
+}
+
 } // namespace booteable
