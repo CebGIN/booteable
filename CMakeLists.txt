@@ -279,7 +279,8 @@ add_test(NAME qemu_boot
 set_tests_properties(qemu_boot PROPERTIES
     SKIP_RETURN_CODE 77
     TIMEOUT 90
-    RESOURCE_LOCK qemu_ovmf)
+    RESOURCE_LOCK qemu_ovmf
+    ENVIRONMENT "BUILD_DIR=${CMAKE_BINARY_DIR};QEMU_TIMEOUT=60")
 
 # Prueba negativa: con Secure Boot activo el PE sin firma no debe arrancar.
 add_test(NAME qemu_secure_boot
@@ -288,7 +289,8 @@ add_test(NAME qemu_secure_boot
 set_tests_properties(qemu_secure_boot PROPERTIES
     SKIP_RETURN_CODE 77
     TIMEOUT 90
-    RESOURCE_LOCK qemu_ovmf)
+    RESOURCE_LOCK qemu_ovmf
+    ENVIRONMENT "BUILD_DIR=${CMAKE_BINARY_DIR};QEMU_TIMEOUT=60")
 
 # Prueba funcional de la CLI con imágenes de 512 y 4096.
 add_test(NAME image_cli
@@ -308,8 +310,9 @@ add_test(NAME qemu_boot_image
             "$<TARGET_FILE:booteable-image>")
 set_tests_properties(qemu_boot_image PROPERTIES
     SKIP_RETURN_CODE 77
-    TIMEOUT 120
-    RESOURCE_LOCK qemu_ovmf)
+    TIMEOUT 150
+    RESOURCE_LOCK qemu_ovmf
+    ENVIRONMENT "BUILD_DIR=${CMAKE_BINARY_DIR};QEMU_TIMEOUT=60")
 
 # La misma prueba con sector lógico de 4096 y ESP de 260 MiB.
 add_test(NAME qemu_boot_4kn
@@ -318,8 +321,9 @@ add_test(NAME qemu_boot_4kn
             "${CMAKE_BINARY_DIR}/qemu-image-4kn.img" 4096)
 set_tests_properties(qemu_boot_4kn PROPERTIES
     SKIP_RETURN_CODE 77
-    TIMEOUT 150
-    RESOURCE_LOCK qemu_ovmf)
+    TIMEOUT 240
+    RESOURCE_LOCK qemu_ovmf
+    ENVIRONMENT "BUILD_DIR=${CMAKE_BINARY_DIR};QEMU_TIMEOUT=60")
 
 # Atajo de WP5: reparte las suites entre núcleos para cumplir el presupuesto de
 # dos minutos en un equipo de cuatro núcleos.

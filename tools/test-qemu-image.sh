@@ -17,4 +17,4 @@ else
 fi
 
 exec bash "$ROOT/tools/run-qemu.sh" --headless --image "$IMAGE" \
-    --sector-size "$SECTOR_SIZE" --timeout 30
+    --sector-size "$SECTOR_SIZE" --timeout "${QEMU_TIMEOUT:-30}"
