@@ -82,6 +82,18 @@ std::string wizard_failed_label(PrepStage stage);
 // Indicador compacto de seis celdas: "[##>---]" para el paso actual 3.
 std::string wizard_dots(WizardStep current);
 
+// --- Etiquetas de la UI simple de la parte 2 -----------------------------------
+// Se usan tanto en la pantalla de selección como en la confirmación. Son solo
+// texto: la decisión de qué opción está disponible la toma el dominio.
+std::string mode_label(PrepMode mode);
+std::string scheme_label(PartitionScheme scheme);
+std::string target_label(FirmwareTarget target);
+std::string filesystem_label(FileSystemKind fs);
+std::string cluster_label(std::uint32_t cluster_bytes);
+std::string format_mode_label(bool quick);
+std::string image_kind_label(ImageKind kind);
+std::string boot_label(BootSupport boot);
+
 } // namespace booteable::ui
 
 #endif // BOOTEABLE_UI_UIFORMAT_HPP

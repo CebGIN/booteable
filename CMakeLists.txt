@@ -154,14 +154,22 @@ set(UI_SCENES
     "main=${UI_ASSETS_DIR}/booteable_main.gscene"
     "steps=${UI_ASSETS_DIR}/booteable_steps.gscene"
     "confirm=${UI_ASSETS_DIR}/booteable_confirm.gscene"
-    "result=${UI_ASSETS_DIR}/booteable_result.gscene")
+    "result=${UI_ASSETS_DIR}/booteable_result.gscene"
+    "media=${UI_ASSETS_DIR}/booteable_media.gscene"
+    "media_select=${UI_ASSETS_DIR}/booteable_media_select.gscene"
+    "media_confirm=${UI_ASSETS_DIR}/booteable_media_confirm.gscene"
+    "media_progress=${UI_ASSETS_DIR}/booteable_media_progress.gscene")
 set(UI_SCENE_FILES
     "${UI_ASSETS_DIR}/booteable.gscene"
     "${UI_ASSETS_DIR}/booteable_rail.gscene"
     "${UI_ASSETS_DIR}/booteable_main.gscene"
     "${UI_ASSETS_DIR}/booteable_steps.gscene"
     "${UI_ASSETS_DIR}/booteable_confirm.gscene"
-    "${UI_ASSETS_DIR}/booteable_result.gscene")
+    "${UI_ASSETS_DIR}/booteable_result.gscene"
+    "${UI_ASSETS_DIR}/booteable_media.gscene"
+    "${UI_ASSETS_DIR}/booteable_media_select.gscene"
+    "${UI_ASSETS_DIR}/booteable_media_confirm.gscene"
+    "${UI_ASSETS_DIR}/booteable_media_progress.gscene")
 set(UI_THEME_FILE "${UI_ASSETS_DIR}/booteable.gtheme")
 set(UI_ASSETS_HPP "${GENERATED_DIR}/EmbeddedUiAssets.hpp")
 set(UI_ASSETS_CPP "${GENERATED_DIR}/EmbeddedUiAssets.cpp")

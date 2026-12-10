@@ -213,6 +213,15 @@ style "button.warning.disabled" {
     margin = [1, 0, 1, 0]
 }
 
+# Campo de una línea de la pantalla de selección. El marco deja visible el foco
+# y mantiene la altura estable mientras se escribe.
+style "line_edit" {
+    border = "BRIGHT_BLACK"
+    border_style = "ascii"
+    border_width = 1
+    margin = [1, 0, 1, 0]
+}
+
 style "list_view" {
     border = "BRIGHT_BLACK"
     border_style = "ascii"
