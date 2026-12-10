@@ -19,9 +19,62 @@ constexpr std::uint64_t kDefaultEspBytes4Kn = 260ull * kMib;
 constexpr std::uint64_t kMaxEspBytes = 2048ull * kMib;
 constexpr std::uint32_t kMaxVolumeLabelLength = 11;
 
-enum class FirmwareTarget { Uefi };
-enum class PartitionScheme { Gpt };
-enum class FileSystemKind { Fat32 };
+// Límites de FAT compartidos por la validación de la parte 2. FAT16 y FAT32
+// comparten el máximo de archivo; el volumen y el clúster cambian por familia.
+constexpr std::uint64_t kFatMaxFileBytes = 0xFFFFFFFFull;   // 4 GiB − 1
+constexpr std::uint64_t kFat16MinClusters = 4085;
+constexpr std::uint64_t kFat16MaxClusters = 65524;
+constexpr std::uint64_t kFat32MinClusters = 65525;
+constexpr std::uint32_t kMinClusterBytes = 512;
+constexpr std::uint32_t kMaxClusterBytes = 65536;
+
+// Alineación de la partición y reserva para las tablas GPT de respaldo. El
+// estimador de capacidad y el constructor del medio deben usar el mismo valor.
+constexpr std::uint64_t kMediaAlignmentBytes = kMib;
+
+// La parte 1 solo usaba UEFI/GPT/FAT32. Los enumeradores nuevos se agregan al
+// final para que los valores históricos no cambien; el comportamiento de P1 no
+// depende del valor numérico, pero mantenerlo evita sorpresas en serializaciones.
+enum class PrepMode { Builtin, Raw, IsoExtract };
+enum class FirmwareTarget { Uefi, Bios, Hybrid };
+enum class PartitionScheme { Gpt, Mbr };
+enum class FileSystemKind { Fat32, Fat16 };
+
+enum class ImageKind {
+    Unknown,
+    Iso9660,
+    IsoHybrid,
+    Udf,        // solo detección por firma; no se parsea
+    RawGpt,
+    RawMbr
+};
+
+// Máscara de soporte de arranque. `Hybrid` en FirmwareTarget significa que la
+// imagen declara ambos, no que el medio vaya a instalar los dos cargadores.
+enum class BootSupport : std::uint32_t {
+    None = 0,
+    Bios = 1u << 0,
+    Uefi = 1u << 1
+};
+
+constexpr BootSupport operator|(BootSupport left, BootSupport right) {
+    return static_cast<BootSupport>(static_cast<std::uint32_t>(left) |
+                                    static_cast<std::uint32_t>(right));
+}
+
+constexpr BootSupport operator&(BootSupport left, BootSupport right) {
+    return static_cast<BootSupport>(static_cast<std::uint32_t>(left) &
+                                    static_cast<std::uint32_t>(right));
+}
+
+constexpr BootSupport operator|=(BootSupport& left, BootSupport right) {
+    left = left | right;
+    return left;
+}
+
+constexpr bool has_boot(BootSupport value, BootSupport flag) {
+    return static_cast<std::uint32_t>(value & flag) != 0;
+}
 
 enum class DeviceTransport { Usb, Sata, Nvme, Mmc, Virtual, Unknown };
 
@@ -129,6 +182,96 @@ struct ValidationIssue {
 struct ValidationReport {
     std::vector<ValidationIssue> issues;
     bool ok() const { return issues.empty(); }
+};
+
+// --- Modelo de la parte 2 -------------------------------------------------------
+// La parte 1 conserva PrepConfig y sus tipos. Estos tipos describen una imagen
+// inspeccionada, una configuración de medio y el plan calculado por el dominio.
+
+struct FormatOptions {
+    std::string volume_label = "BOOTEABLE";
+    std::uint32_t cluster_bytes = 0;   // 0 = automático
+    bool quick = true;                 // false = formato completo
+};
+
+struct ImageInfo {
+    std::string path;
+    std::uint64_t size_bytes = 0;
+    ImageKind kind = ImageKind::Unknown;
+    std::uint32_t sector_size = 512;
+    std::string volume_label;
+    BootSupport boot = BootSupport::None;
+    bool hybrid = false;
+    bool has_iso9660 = false;
+    bool has_joliet = false;
+    bool has_rock_ridge = false;
+    bool has_udf = false;
+    PartitionScheme detected_scheme = PartitionScheme::Mbr;
+    std::string efi_loader_path;
+    std::string bios_loader_path;
+    bool requires_exact_size = false;
+    std::vector<std::string> warnings;
+};
+
+struct CapacityEstimate {
+    std::uint64_t payload_bytes = 0;
+    std::uint64_t overhead_bytes = 0;
+    std::uint64_t required_bytes = 0;
+    std::uint64_t available_bytes = 0;
+    std::uint64_t free_after_bytes = 0;
+    std::uint64_t max_file_bytes = 0;
+    bool ok = false;
+    std::string error;
+};
+
+struct MediaPartition {
+    std::string name;              // boot, esp, bios_boot
+    PartitionScheme scheme = PartitionScheme::Gpt;
+    FileSystemKind fs = FileSystemKind::Fat32;
+    std::uint64_t first_lba = 0;
+    std::uint64_t sector_count = 0;
+    bool active = false;
+    std::uint8_t mbr_type = 0;
+    std::string gpt_type;          // GUID canónico
+};
+
+struct MediaFile {
+    std::string path;              // ruta relativa con '/'
+    std::uint64_t size_bytes = 0;
+    std::uint64_t source_offset = 0;
+    std::string sha256;
+};
+
+struct MediaConfig {
+    DeviceInfo device;
+    std::string image_path;
+    PrepMode mode = PrepMode::Builtin;
+    PartitionScheme scheme = PartitionScheme::Gpt;
+    FirmwareTarget target = FirmwareTarget::Uefi;
+    FileSystemKind fs = FileSystemKind::Fat32;
+    FormatOptions format;
+    bool overwrite_confirmed = false;
+};
+
+struct MediaPlan {
+    MediaConfig config;
+    ImageInfo image;
+    std::vector<MediaPartition> partitions;
+    std::vector<MediaFile> files;
+    CapacityEstimate capacity;
+    BootSupport boot = BootSupport::None;
+    std::vector<std::string> warnings;
+};
+
+// Respuesta de `capabilities`: la UI solo ofrece lo que aparece en estas listas.
+// Los motivos explican por qué una opción esperada no está disponible.
+struct CapabilityReport {
+    bool raw = false;
+    bool iso_extract = false;
+    std::vector<PartitionScheme> schemes;
+    std::vector<FirmwareTarget> targets;
+    std::vector<FileSystemKind> filesystems;
+    std::vector<ValidationIssue> reasons;
 };
 
 struct ImageRegion {

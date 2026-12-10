@@ -31,6 +31,18 @@ public:
                               std::string& error,
                               ExportGeometry geometry) override;
 
+    ImageInfo inspect_image(const std::string& path, std::string& error) override;
+    std::vector<std::string> image_candidates(
+        const std::string& directory) override;
+    bool start_media(const MediaConfig& config) override;
+
+    // Permite que las pruebas de UI y validación fijen la imagen inspeccionada
+    // sin leer un archivo real.
+    void set_image_info(ImageInfo image);
+    const ImageInfo& last_image() const { return last_image_; }
+    const MediaConfig& last_media() const { return last_media_; }
+    bool has_media() const { return has_media_; }
+
     // Último config recibido por export_default_image(); permite comprobar que
     // la UI exporta el dispositivo seleccionado sin tocar el disco.
     const PrepConfig& last_export() const { return last_export_; }
@@ -55,6 +67,8 @@ public:
     void set_can_write(bool allowed, std::string reason = {});
 
 private:
+    bool begin_run(std::uint64_t bytes_total, bool media);
+
     std::vector<DeviceInfo> devices_;
     PrepProgress progress_;
     PrepResult result_;
@@ -71,6 +85,10 @@ private:
     PrepConfig last_export_;
     ExportGeometry last_export_geometry_ = ExportGeometry::Selected;
     bool has_export_ = false;
+    ImageInfo last_image_;
+    MediaConfig last_media_;
+    bool has_media_ = false;
+    bool media_run_ = false;
 };
 
 } // namespace booteable

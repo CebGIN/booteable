@@ -10,6 +10,13 @@ using booteable::PrepConfig;
 using booteable::PrepOutcome;
 using booteable::PrepStage;
 using booteable::SafetyVerdict;
+using booteable::FirmwareTarget;
+using booteable::FileSystemKind;
+using booteable::ImageInfo;
+using booteable::ImageKind;
+using booteable::MediaConfig;
+using booteable::PartitionScheme;
+using booteable::PrepMode;
 
 PrepConfig valid_config(const booteable::DeviceInfo& device) {
     PrepConfig config;
@@ -110,5 +117,43 @@ void run_fake_controller_tests() {
         CHECK_EQ(exporting.last_export().device.size_bytes,
                  devices[0].size_bytes);
         CHECK(image_path.find("booteable-export-sdb") != std::string::npos);
+    }
+
+    {
+        // Adaptación P2: inspección fijada por la prueba, capacidades y flujo.
+        FakePrepController media_controller;
+        ImageInfo image;
+        image.path = "build/test-linux.iso";
+        image.size_bytes = 700ull * 1024ull * 1024ull;
+        image.kind = ImageKind::Iso9660;
+        image.has_iso9660 = true;
+        image.boot = booteable::BootSupport::Bios |
+                     booteable::BootSupport::Uefi;
+        media_controller.set_image_info(image);
+
+        std::string error;
+        const ImageInfo inspected =
+            media_controller.inspect_image(image.path, error);
+        CHECK(error.empty());
+        CHECK_EQ(inspected.size_bytes, image.size_bytes);
+
+        MediaConfig config;
+        config.device = devices[0];
+        config.image_path = image.path;
+        config.mode = PrepMode::IsoExtract;
+        config.scheme = PartitionScheme::Mbr;
+        config.target = FirmwareTarget::Bios;
+        config.fs = FileSystemKind::Fat16;
+        config.format.volume_label = "BOOTLAB";
+        config.overwrite_confirmed = true;
+
+        CHECK(media_controller.validate_media(config, image).ok());
+        const auto caps = media_controller.capabilities(image, config);
+        CHECK(caps.iso_extract);
+        CHECK(media_controller.estimate(config, image).ok);
+        CHECK(media_controller.start_media(config));
+        CHECK(media_controller.result().verified);
+        CHECK(media_controller.has_media());
+        CHECK_EQ(media_controller.last_media().mode, PrepMode::IsoExtract);
     }
 }

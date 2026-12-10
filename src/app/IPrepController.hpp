@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "domain/Types.hpp"
+#include "domain/Validation.hpp"
 
 namespace booteable {
 
@@ -47,6 +48,42 @@ public:
                                       ExportGeometry = ExportGeometry::Selected) {
         image_path.clear();
         error = "El controlador no permite exportar imágenes.";
+        return false;
+    }
+
+    // --- Parte 2 ---------------------------------------------------------------
+    // Extensiones con implementación por defecto para no romper los
+    // controladores de P1. La validación y la estimación son funciones puras del
+    // dominio; el controlador real las reutiliza sin duplicar la matriz.
+    virtual ImageInfo inspect_image(const std::string& path, std::string& error) {
+        (void)path;
+        error = "El controlador no inspecciona imágenes.";
+        return {};
+    }
+
+    virtual std::vector<std::string> image_candidates(
+        const std::string& directory) {
+        (void)directory;
+        return {};
+    }
+
+    virtual ValidationReport validate_media(const MediaConfig& config,
+                                            const ImageInfo& image) {
+        return booteable::validate_media_config(config, image);
+    }
+
+    virtual CapabilityReport capabilities(const ImageInfo& image,
+                                          const MediaConfig& config) {
+        return booteable::capabilities(image, config);
+    }
+
+    virtual CapacityEstimate estimate(const MediaConfig& config,
+                                      const ImageInfo& image) {
+        return booteable::estimate(config, image);
+    }
+
+    virtual bool start_media(const MediaConfig& config) {
+        (void)config;
         return false;
     }
 };

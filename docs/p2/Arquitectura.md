@@ -1,6 +1,6 @@
 # Arquitectura · Parte 2
 
-Estado: **diseño cerrado, implementación pendiente**.
+Estado: **WP8 implementado (contratos y validación); resto pendiente**.
 Documento relacionado: [`Requerimientos.md`](Requerimientos.md) · [`Matriz-compatibilidad.md`](Matriz-compatibilidad.md).
 
 ## 1. Principios
@@ -241,15 +241,17 @@ public:
         (void)directory;
         return {};
     }
-    virtual ValidationReport capabilities(const ImageInfo& image,
-                                          const MediaConfig& config) {
-        (void)image;
-        (void)config;
-        return {};
+    virtual ValidationReport validate_media(const MediaConfig& config,
+                                            const ImageInfo& image) {
+        return validate_media_config(config, image);
     }
-    virtual CapacityEstimate estimate(const MediaConfig& config) {
-        (void)config;
-        return {};
+    virtual CapabilityReport capabilities(const ImageInfo& image,
+                                          const MediaConfig& config) {
+        return booteable::capabilities(image, config);
+    }
+    virtual CapacityEstimate estimate(const MediaConfig& config,
+                                      const ImageInfo& image) {
+        return booteable::estimate(config, image);
     }
     virtual bool start_media(const MediaConfig& config) {
         (void)config;
@@ -275,10 +277,14 @@ public:
         const std::function<void(const PrepProgress&)>& progress,
         WaitBeforeWrite wait_before_write = {}) = 0;
 
+    // WP8 lo agrega con implementación por defecto para no romper P1; WP13 lo
+    // implementa en PrepRunner.
     virtual PrepResult run_media(
         const MediaPlan& plan, const std::atomic_bool& cancel,
         const std::function<void(const PrepProgress&)>& progress,
-        WaitBeforeWrite wait_before_write = {}) = 0;
+        WaitBeforeWrite wait_before_write = {}) {
+        // devuelve BuildError: "El runner no soporta medios de la parte 2."
+    }
 
     virtual ImageBuildResult build_image(const PrepConfig& config,
                                          const std::filesystem::path& output) = 0;
