@@ -180,7 +180,10 @@ bool ImageProbe::probe(const ImageSource& source, ImageInfo& info,
         }
     }
 
-    bool bios_binary = false;
+    // SYSLINUX se incrusta en la compilación: basta con que la ISO exponga
+    // isolinux.cfg/syslinux.cfg (o el binario) para que el medio BIOS se pueda
+    // instalar. El cargador de la ISO no se copia tal cual.
+    bool bios_visible = false;
     for (const MediaFile& file : files) {
         const std::string path = lower_case(file.path);
         if (is_efi_loader(path)) {
@@ -193,12 +196,15 @@ bool ImageProbe::probe(const ImageSource& source, ImageInfo& info,
             if (info.bios_loader_path.empty()) {
                 info.bios_loader_path = file.path;
             }
-            bios_binary = true;
-        } else if (is_bios_config(path) && info.bios_loader_path.empty()) {
-            info.bios_loader_path = file.path;
+            bios_visible = true;
+        } else if (is_bios_config(path)) {
+            if (info.bios_loader_path.empty()) {
+                info.bios_loader_path = file.path;
+            }
+            bios_visible = true;
         }
     }
-    if (bios_binary) {
+    if (bios_visible) {
         info.boot |= BootSupport::Bios;
     }
 
@@ -213,7 +219,7 @@ bool ImageProbe::probe(const ImageSource& source, ImageInfo& info,
                 "bruto.");
         }
         if (has_boot(info.boot, BootSupport::Bios) &&
-            !bios_binary) {
+            !bios_visible) {
             info.warnings.push_back(
                 "La ISO no incluye isolinux/syslinux instalable en FAT; usá "
                 "escritura en bruto.");

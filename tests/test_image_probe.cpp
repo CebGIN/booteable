@@ -184,6 +184,40 @@ void run_image_probe_tests() {
     }
 
     {
+        // SYSLINUX se incrusta en el binario: una ISO sin El Torito BIOS y sin
+        // isolinux.bin pero con isolinux.cfg visible sí puede extraerse a BIOS.
+        IsoFixtureOptions options;
+        options.bios = false;
+        options.uefi = true;
+        options.visible_bios = false;
+        std::string error;
+        const MemoryImage image = make_iso(options, error);
+        std::vector<MediaFile> files;
+        const ImageInfo info = probe(image, files, error);
+        CHECK(has_boot(info.boot, BootSupport::Bios));
+        CHECK(has_boot(info.boot, BootSupport::Uefi));
+        CHECK_EQ(info.bios_loader_path, std::string("isolinux/isolinux.cfg"));
+        bool warned = false;
+        for (const std::string& warning : info.warnings) {
+            if (contains(warning, "no incluye isolinux")) {
+                warned = true;
+            }
+        }
+        CHECK(!warned);
+
+        booteable::MediaConfig config;
+        config.device.size_bytes = 64ull * 1024ull * 1024ull;
+        config.device.logical_sector = 512;
+        config.image_path = "build/test-linux.iso";
+        config.mode = booteable::PrepMode::IsoExtract;
+        config.scheme = booteable::PartitionScheme::Mbr;
+        config.target = booteable::FirmwareTarget::Bios;
+        config.fs = booteable::FileSystemKind::Fat16;
+        config.overwrite_confirmed = true;
+        CHECK(booteable::validate_media_config(config, info, files).ok());
+    }
+
+    {
         IsoFixtureOptions options;
         std::string error;
         const MemoryImage image = make_iso(options, error);
