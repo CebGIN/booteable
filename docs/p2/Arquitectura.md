@@ -1,6 +1,6 @@
 # Arquitectura · Parte 2
 
-Estado: **WP8–WP13 y WP15 implementados; WP14 y WP16 pendientes**.
+Estado: **WP8–WP16 entregados** (tag `entrega-p2`). Prueba física pendiente de laboratorio.
 Documento relacionado: [`Requerimientos.md`](Requerimientos.md) · [`Matriz-compatibilidad.md`](Matriz-compatibilidad.md).
 
 ## 1. Principios
