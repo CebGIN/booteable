@@ -33,7 +33,9 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 | 2026-12-10 | `5eedf0c` | `ctest --test-dir build -j4 --output-on-failure` | 44/44 OK tras integrar WP12 y WP13 (incluye `ui_flow_p2`, `ui_scene_p2`, `boot_provisioner`, `raw_flasher`, `runner_media`, `media_cli`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 149.27 s |
 | 2026-12-10 | `63768ca` | `ctest --test-dir build -j4 --output-on-failure` | 46/46 OK tras integrar WP15 y corregir el soporte BIOS desde configuración visible (incluye `prepare_cli`, `prep_controller_p2`, QEMU/OVMF, los cuatro `qemu_boot_media_*`, Secure Boot y 4Kn) | 140.53 s |
 | 2026-12-10 | `7aa60d2` | `cmake -S . -B build-wp16-final -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp16-final -j4` | OK; sin avisos del compilador (sólo `clock skew` de `/mnt/c` en WSL) | — |
-| 2026-12-10 | `7aa60d2` | `ctest --test-dir build-wp16-final -j4 --output-on-failure` | **46/46 OK** sobre el `main` actualizado (WP15 + fix BIOS), con los cambios WP16 de UI, la cobertura de etapas P2 en `ui_flow_p2` y la documentación; incluye `prepare_cli`, `prep_controller_p2`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn | 323.58 s |
+| 2026-12-10 | `7aa60d2` | `ctest --test-dir build-wp16-final -j4 --output-on-failure` | **46/46 OK** en la rama WP16 (base `main` con WP15 + fix BIOS), con los cambios WP16 de UI, la cobertura de etapas P2 en `ui_flow_p2` y la documentación; incluye `prepare_cli`, `prep_controller_p2`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn | 323.58 s |
+| 2026-12-10 | `95b4f8a` | `cmake --build build -j4` | OK, sin warnings | — |
+| 2026-12-10 | `95b4f8a` | `ctest --test-dir build -j4 --output-on-failure` | **46/46 OK** sobre `main` (WP8–WP16 integrados; incluye `prepare_cli`, `prep_controller_p2`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 156.68 s |
 
 La corrida `ad407fd` es la integración de WP9 + WP10 + WP11. `MediaImageBuilder`
 usa el `FatBuilder`/`FatLayout` de WP10 y `MediaVerifier` de WP11; no queda una
@@ -124,8 +126,10 @@ La integración de WP15 corrigió además `ImageProbe`: una ISO con
 `isolinux.bin`, porque la extracción instala SYSLINUX y reutiliza esa
 configuración. La suite `image_probe` cubre el caso sin El Torito ni binario.
 
-La corrida canónica del árbol final se ejecutó en WSL Ubuntu 24.04 con código
-`7aa60d2` y registró 46/46 en verde. Durante la integración `prepare_cli` falló en
+La corrida canónica previa a la integración se ejecutó en WSL Ubuntu 24.04 con
+código `7aa60d2` (rama WP16) y registró 46/46 en verde. La corrida final sobre
+`main` (`95b4f8a`) repitió 46/46 en 156,68 s. Durante la integración
+`prepare_cli` falló en
 `bios_mbr_fat16`: la validación de WP15 exigía un `isolinux.bin` visible, mientras
 WP12 instala SYSLINUX desde los binarios incrustados y sólo necesita
 `isolinux.cfg` en el árbol ISO. `ImageProbe` ahora marca como BIOS-compatible una
@@ -206,11 +210,11 @@ build/fat-fixtures/fat32.img: 9 files, 11/80628 clusters
 
 | Elemento | Valor |
 |---|---|
-| Código verificado | `7aa60d2` (último cambio de código y pruebas WP16) |
+| Código verificado | `95b4f8a` (último commit de `main` con WP8–WP16 integrados) |
 | Entrega | Tag anotado `entrega-p2` sobre la documentación final |
-| Entorno | WSL Ubuntu 24.04, GCC 13.3, CMake, Python 3.12, QEMU + OVMF 4M |
-| Build | `cmake -S . -B build-wp16-final -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp16-final -j4` → OK |
-| CTest | `ctest --test-dir build-wp16-final -j4 --output-on-failure` → **46/46 OK**, 323,58 s |
+| Entorno | Linux 7.0.0, GCC 13.3, CMake, Python 3.12, QEMU 8.2.2 + OVMF 4M |
+| Build | `cmake --build build -j4` → OK, sin warnings |
+| CTest | `ctest --test-dir build -j4 --output-on-failure` → **46/46 OK**, 156,68 s |
 | UEFI | `qemu_boot`, `qemu_boot_image`, `qemu_boot_4kn`, `qemu_boot_media_uefi_gpt_fat32`, `qemu_boot_media_uefi_mbr_fat32` → `BOOTEABLE-BOOT-OK` |
 | BIOS | `qemu_boot_media_bios_mbr_fat16`, `qemu_boot_media_bios_mbr_fat32` → `BOOTEABLE-BIOS-OK` |
 | Secure Boot | `qemu_secure_boot` → bloqueo del binario sin firma |
@@ -261,7 +265,8 @@ $ ./build/booteable-image prepare --device build/usb.img \
 - [x] Ejecutar QEMU BIOS (WP12: FAT16 y FAT32, `BOOTEABLE-BIOS-OK`).
 - [x] Probar ISO Linux extraída en UEFI.
 - [x] Probar ISO Linux extraída en BIOS.
-- [x] Integrar WP15 y ejecutar las 46 suites (`7aa60d2`).
+- [x] Integrar WP15 y ejecutar las 46 suites (`7aa60d2` en la rama WP16).
+- [x] Repetir las 46 suites sobre `main` integrado (`95b4f8a`).
 - [x] Cubrir las etiquetas de las etapas P2 en `ui_flow_p2` y repetir la
       corrida completa.
 - [x] Documentar arranque UEFI y BIOS y cerrar el plan WP16.
