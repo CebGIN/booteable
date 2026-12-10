@@ -27,10 +27,16 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 | 2026-12-10 | `b49e2e3` | `ctest --test-dir build-wp11 -j4 --output-on-failure` | 26/26 OK (incluye `partition_layout`, `media_builder`, QEMU/OVMF, Secure Boot y 4Kn) | 214.88 s |
 | 2026-12-10 | `ad407fd` | `cmake --build build` | OK, sin warnings | — |
 | 2026-12-10 | `ad407fd` | `ctest --test-dir build -j4 --output-on-failure` | 34/34 OK (WP9 + WP10 + WP11 integrados; incluye `inspect_cli`, `fsck_fat`, `partition_layout`, `media_builder`, QEMU/OVMF, Secure Boot y 4Kn) | 67.57 s |
+| 2026-12-10 | `7b3dd55` | `cmake --build build -j4` | OK, sin warnings | — |
+| 2026-12-10 | `7b3dd55` | `ctest --test-dir build -j4 --output-on-failure` | 40/40 OK (WP8–WP12 integrados; incluye `boot_provisioner`, `media_cli`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 269.63 s |
 
 La corrida `ad407fd` es la integración de WP9 + WP10 + WP11. `MediaImageBuilder`
 usa el `FatBuilder`/`FatLayout` de WP10 y `MediaVerifier` de WP11; no queda una
 segunda implementación de FAT.
+
+La corrida `7b3dd55` integra WP12: 40 suites en verde, incluidos los cuatro
+arranques de medios extraídos. Los dos únicos fallos intermedios fueron del
+arnés de pruebas (contexto de WSL) y no de la compilación ni de los tests.
 
 ### 2.1.1 WP11
 
@@ -52,6 +58,33 @@ Los QEMU de esta corrida usan `BUILD_DIR=build-wp11` y `QEMU_TIMEOUT=60`
 inyectados por CTest; sin esos valores el `build/` fijo y el límite de 30 s
 producían falsos negativos en WSL.
 
+### 2.1.2 WP12
+
+| Suite | Casos | Resultado |
+|---|---|---|
+| `boot_provisioner` | Plan UEFI con firma `MZ`, rechazo de ISO sin cargador y de BIOS+GPT, plan BIOS, medio FAT16, MBR/VBR, extensión y checksum de `ldlinux.sys` | OK |
+| `media_cli` | ISO sin cargador rechazada, BIOS+GPT rechazado y extracción UEFI a GPT/FAT32 | OK |
+| `qemu_boot_media_uefi_gpt_fat32` | OVMF arranca el medio extraído y emite `BOOTEABLE-BOOT-OK` | OK |
+| `qemu_boot_media_uefi_mbr_fat32` | OVMF arranca el medio MBR y emite `BOOTEABLE-BOOT-OK` | OK |
+| `qemu_boot_media_bios_mbr_fat16` | SeaBIOS arranca SYSLINUX/FAT16 y emite `BOOTEABLE-BIOS-OK` | OK |
+| `qemu_boot_media_bios_mbr_fat32` | SeaBIOS arranca SYSLINUX/FAT32 y emite `BOOTEABLE-BIOS-OK` | OK |
+
+Comandos:
+
+```bash
+cmake -S . -B build
+cmake --build build -j4
+./build/booteable_tests boot_provisioner
+bash tools/test-media-cli.sh ./build/booteable-image python3 build
+bash tools/test-qemu-boot-media.sh ./build/booteable-image python3 build \
+  uefi gpt fat32
+bash tools/test-qemu-boot-media.sh ./build/booteable-image python3 build \
+  bios mbr fat16
+```
+
+Los binarios de `assets/syslinux/` se incrustan con
+`tools/embed-bootloaders.py`; esta corrida no invocó el comando `syslinux`.
+
 ### 2.2 Inspección de imágenes
 
 | Imagen | Tamaño | Tipo | BIOS | UEFI | Resultado |
@@ -71,10 +104,13 @@ producían falsos negativos en WSL.
 
 | Prueba | Firmware | Imagen | Resultado | Marcador |
 |---|---|---|---|---|
-| `qemu_boot_uefi_raw` | OVMF | | | |
-| `qemu_boot_uefi_iso` | OVMF | | | |
-| `qemu_boot_bios_raw` | SeaBIOS | | | |
-| `qemu_boot_bios_iso` | SeaBIOS | | | |
+| `qemu_boot` | OVMF | `build/esp` | OK | `BOOTEABLE-BOOT-OK` |
+| `qemu_boot_image` | OVMF | `build/qemu-image-test.img` | OK | `BOOTEABLE-BOOT-OK` |
+| `qemu_boot_4kn` | OVMF | `build/qemu-image-4kn.img` | OK | `BOOTEABLE-BOOT-OK` |
+| `qemu_boot_media_uefi_gpt_fat32` | OVMF | `build/wp12-uefi-gpt-fat32.img` | OK | `BOOTEABLE-BOOT-OK` |
+| `qemu_boot_media_uefi_mbr_fat32` | OVMF | `build/wp12-uefi-mbr-fat32.img` | OK | `BOOTEABLE-BOOT-OK` |
+| `qemu_boot_media_bios_mbr_fat16` | SeaBIOS | `build/wp12-bios-mbr-fat16.img` | OK | `BOOTEABLE-BIOS-OK` |
+| `qemu_boot_media_bios_mbr_fat32` | SeaBIOS | `build/wp12-bios-mbr-fat32.img` | OK | `BOOTEABLE-BIOS-OK` |
 
 ### 2.5 Prueba física
 
@@ -133,8 +169,8 @@ $ ./build/booteable-image prepare --device build/usb.img \
 - [ ] Completar baseline P1.
 - [x] Ejecutar build y CTest P2 (WP10: 28/28, 78.03 s).
 - [x] Generar fixtures FAT16/FAT32 y comprobarlas con `fsck.vfat -n`.
-- [ ] Ejecutar QEMU UEFI.
-- [ ] Ejecutar QEMU BIOS.
-- [ ] Probar ISO Linux extraída en UEFI.
-- [ ] Probar ISO Linux extraída en BIOS.
+- [x] Ejecutar QEMU UEFI (WP12: GPT y MBR, `BOOTEABLE-BOOT-OK`).
+- [x] Ejecutar QEMU BIOS (WP12: FAT16 y FAT32, `BOOTEABLE-BIOS-OK`).
+- [x] Probar ISO Linux extraída en UEFI.
+- [x] Probar ISO Linux extraída en BIOS.
 - [ ] Registrar prueba física.
