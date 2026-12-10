@@ -419,6 +419,48 @@ void test_keyboard_navigation_and_focus() {
     CHECK(app.state().screen == MediaScreen::Selection);
 }
 
+// WP16: el formateador de la UI debe reconocer las seis etapas nuevas de WP13.
+// Sin este mapeo la pantalla de progreso mostraba "Desconocido" o se quedaba
+// en el paso equivocado del wizard al extraer una ISO.
+void test_p2_stage_labels_and_wizard_mapping() {
+    using booteable::ui::progress_step;
+    using booteable::ui::stage_label;
+    using booteable::ui::WizardStep;
+    using booteable::ui::wizard_step_for_stage;
+
+    CHECK_EQ(stage_label(PrepStage::Inspecting),
+             std::string("Inspeccionando la imagen"));
+    CHECK_EQ(stage_label(PrepStage::Planning),
+             std::string("Planificando el medio"));
+    CHECK_EQ(stage_label(PrepStage::Partitioning),
+             std::string("Planificando particiones y FAT"));
+    CHECK_EQ(stage_label(PrepStage::Formatting),
+             std::string("Formateando el volumen"));
+    CHECK_EQ(stage_label(PrepStage::Copying),
+             std::string("Copiando archivos"));
+    CHECK_EQ(stage_label(PrepStage::ConfiguringBoot),
+             std::string("Instalando el cargador de arranque"));
+
+    // Las etapas P2 comparten el paso de construcción del wizard histórico:
+    // una etapa anterior se ve completada mientras la UI escribe.
+    CHECK_EQ(progress_step(PrepStage::Writing, PrepStage::Inspecting),
+             std::string("[x] Inspeccionando la imagen"));
+    CHECK_EQ(progress_step(PrepStage::Formatting, PrepStage::ConfiguringBoot),
+             std::string("[>] Instalando el cargador de arranque"));
+    CHECK_EQ(progress_step(PrepStage::Inspecting, PrepStage::Writing),
+             std::string("[ ] Escribiendo la imagen"));
+
+    CHECK(wizard_step_for_stage(PrepStage::Inspecting) == WizardStep::Detect);
+    CHECK(wizard_step_for_stage(PrepStage::Planning) ==
+          WizardStep::Partition);
+    CHECK(wizard_step_for_stage(PrepStage::Partitioning) ==
+          WizardStep::Partition);
+    CHECK(wizard_step_for_stage(PrepStage::Formatting) == WizardStep::Format);
+    CHECK(wizard_step_for_stage(PrepStage::Copying) == WizardStep::Format);
+    CHECK(wizard_step_for_stage(PrepStage::ConfiguringBoot) ==
+          WizardStep::Format);
+}
+
 } // namespace
 
 void run_ui_flow_p2_tests() {
@@ -433,4 +475,5 @@ void run_ui_flow_p2_tests() {
     test_layouts_after_confirm_and_result();
     test_options_change_confirmation();
     test_keyboard_navigation_and_focus();
+    test_p2_stage_labels_and_wizard_mapping();
 }
