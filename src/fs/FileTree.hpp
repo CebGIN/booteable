@@ -60,6 +60,7 @@ FileTreeResult build_file_tree(const std::vector<MediaFile>& files);
 
 // Búsqueda por ruta relativa (sin '/' inicial). Devuelve nullptr si no existe.
 const FileTreeNode* find_file_node(const FileTree& tree, const std::string& path);
+FileTreeNode* find_file_node(FileTree& tree, const std::string& path);
 
 } // namespace booteable
 

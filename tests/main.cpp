@@ -33,6 +33,9 @@ void run_ui_flow_p2_tests();
 void run_ui_scene_p2_tests();
 void run_partition_layout_tests();
 void run_media_builder_tests();
+void run_boot_provisioner_tests();
+void run_raw_flasher_tests();
+void run_runner_media_tests();
 
 namespace booteable::test {
 int failures = 0;
@@ -78,6 +81,9 @@ const Suite kSuites[] = {
     {"ui_scene_p2", &run_ui_scene_p2_tests},
     {"partition_layout", &run_partition_layout_tests},
     {"media_builder", &run_media_builder_tests},
+    {"boot_provisioner", &run_boot_provisioner_tests},
+    {"raw_flasher", &run_raw_flasher_tests},
+    {"runner_media", &run_runner_media_tests},
 };
 
 void print_suites() {

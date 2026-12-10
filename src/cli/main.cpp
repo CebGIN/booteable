@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <optional>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "EmbeddedBootImage.hpp"
+#include "boot/BootProvisioner.hpp"
 #include "device/DeviceFlasher.hpp"
 #include "device/MountManager.hpp"
 #include "device/PosixDeviceWriter.hpp"
@@ -20,6 +22,7 @@
 #include "image/FileImageSource.hpp"
 #include "image/ImageProbe.hpp"
 #include "image/ImageVerifier.hpp"
+#include "image/MediaImageBuilder.hpp"
 
 #ifndef BOOTEABLE_VERSION
 #define BOOTEABLE_VERSION "0.3.0-wp3"
@@ -41,6 +44,9 @@ void print_usage() {
         "                         [--label ETIQUETA] [--sector-size 512|4096]\n"
         "  booteable-image inspect --image RUTA\n"
         "  booteable-image verify  --image RUTA\n"
+        "  booteable-image media   --iso RUTA --output RUTA --size-mb N\n"
+        "                         [--scheme gpt|mbr] [--target uefi|bios]\n"
+        "                         [--fs fat32|fat16] [--label ETIQUETA]\n"
         "  booteable-image flash   --device RUTA --image RUTA [--yes]\n"
         "  booteable-image --help | --version\n"
         "\n"
@@ -49,6 +55,9 @@ void print_usage() {
         "        exactamente el tamaño pedido.\n"
         "inspect: identifica ISO/GPT/MBR, El Torito, cargadores y advertencias sin\n"
         "         modificar la imagen.\n"
+        "media:  extrae una ISO a una sola partición FAT con el cargador UEFI\n"
+        "        copiado o SYSLINUX instalado. Sin cargador visible se rechaza\n"
+        "        antes de crear el archivo de salida.\n"
         "verify:  relee estructura, CRC, FAT, árbol EFI/BOOT y SHA-256 del binario.\n"
         "flash:   valida el destino, desmonta, escribe, sincroniza y relee. Sin\n"
         "        --yes pide confirmación explícita. Un archivo regular se acepta\n"
@@ -334,8 +343,165 @@ int command_inspect(const std::vector<std::string>& args) {
     return 0;
 }
 
-std::string outcome_name(booteable::PrepOutcome outcome) {
-    using booteable::PrepOutcome;
+int command_media(const std::vector<std::string>& args) {
+    std::string iso;
+    std::string output;
+    std::string scheme_text = "gpt";
+    std::string target_text = "uefi";
+    std::string fs_text = "fat32";
+    std::string label = "BOOTEABLE";
+    std::uint64_t size_mb = 0;
+
+    for (std::size_t index = 0; index < args.size(); ++index) {
+        const std::string& option = args[index];
+        const bool has_value = index + 1 < args.size();
+        if (option == "--iso" && has_value) {
+            iso = args[++index];
+        } else if (option == "--output" && has_value) {
+            output = args[++index];
+        } else if (option == "--scheme" && has_value) {
+            scheme_text = args[++index];
+        } else if (option == "--target" && has_value) {
+            target_text = args[++index];
+        } else if (option == "--fs" && has_value) {
+            fs_text = args[++index];
+        } else if (option == "--label" && has_value) {
+            label = args[++index];
+        } else if (option == "--size-mb" && has_value) {
+            size_mb = std::strtoull(args[++index].c_str(), nullptr, 10);
+        } else {
+            std::cerr << "Opción desconocida o sin valor: " << option << "\n";
+            return 2;
+        }
+    }
+
+    if (iso.empty() || output.empty() || size_mb == 0) {
+        std::cerr << "media requiere --iso RUTA --output RUTA --size-mb N.\n";
+        return 2;
+    }
+
+    booteable::MediaConfig config;
+    config.image_path = iso;
+    config.mode = booteable::PrepMode::IsoExtract;
+    config.device.size_bytes = size_mb * kMib;
+    config.device.logical_sector = 512;
+    config.format.volume_label = label;
+    config.format.quick = true;
+
+    if (scheme_text == "gpt") {
+        config.scheme = booteable::PartitionScheme::Gpt;
+    } else if (scheme_text == "mbr") {
+        config.scheme = booteable::PartitionScheme::Mbr;
+    } else {
+        std::cerr << "--scheme debe ser gpt o mbr.\n";
+        return 2;
+    }
+
+    if (target_text == "uefi") {
+        config.target = booteable::FirmwareTarget::Uefi;
+    } else if (target_text == "bios") {
+        config.target = booteable::FirmwareTarget::Bios;
+    } else {
+        std::cerr << "--target debe ser uefi o bios.\n";
+        return 2;
+    }
+
+    if (fs_text == "fat32") {
+        config.fs = booteable::FileSystemKind::Fat32;
+    } else if (fs_text == "fat16") {
+        config.fs = booteable::FileSystemKind::Fat16;
+    } else {
+        std::cerr << "--fs debe ser fat32 o fat16.\n";
+        return 2;
+    }
+
+    booteable::FileImageSource source;
+    std::string error;
+    if (!source.open(iso, error)) {
+        std::cerr << "No se pudo abrir la ISO: " << error << "\n";
+        return 1;
+    }
+
+    booteable::ImageProbe inspector;
+    booteable::ImageInfo info;
+    std::vector<booteable::MediaFile> files;
+    if (!inspector.probe(source, info, files, error)) {
+        std::cerr << "No se pudo inspeccionar la ISO: " << error << "\n";
+        return 1;
+    }
+    if (!info.has_iso9660) {
+        std::cerr << "La entrada no contiene una ISO9660 legible.\n";
+        return 1;
+    }
+
+    booteable::BootRequest request;
+    request.config = config;
+    request.available.reserve(files.size());
+    for (const booteable::MediaFile& file : files) {
+        request.available.push_back(booteable::BootInput{
+            file.path, iso, file.source_offset, file.size_bytes});
+    }
+
+    const booteable::BootPlan plan = booteable::plan_boot(request);
+    if (!plan.ok) {
+        std::cerr << "No se puede preparar el arranque: " << plan.error
+                  << "\nNo se escribió nada.\n";
+        return 1;
+    }
+
+    booteable::MediaBuildRequest build;
+    build.output = output;
+    build.config = config;
+    build.boot = plan;
+    // Todo el árbol de la ISO se copia al volumen; el plan de arranque
+    // reemplaza las entradas de arranque que necesita adaptar.
+    build.files.reserve(files.size());
+    for (const booteable::MediaFile& file : files) {
+        booteable::MediaSourceFile source;
+        source.path = file.path;
+        source.source_path = iso;
+        source.source_offset = file.source_offset;
+        source.size_bytes = file.size_bytes;
+        build.files.push_back(std::move(source));
+    }
+
+    const booteable::MediaBuildResult result =
+        booteable::build_media_image(build);
+    if (!result.ok) {
+        std::cerr << "No se pudo construir el medio: " << result.error
+                  << "\n";
+        return 1;
+    }
+
+    const booteable::PartitionGeometry* partition =
+        result.layout.boot_partition();
+    std::cout << "Medio extraído: " << output << "\n"
+              << "  Esquema: "
+              << (config.scheme == booteable::PartitionScheme::Gpt ? "GPT"
+                                                                  : "MBR")
+              << " · Destino: "
+              << (config.target == booteable::FirmwareTarget::Uefi ? "UEFI"
+                                                                   : "BIOS")
+              << " · FS: "
+              << (config.fs == booteable::FileSystemKind::Fat32 ? "FAT32"
+                                                                : "FAT16")
+              << "\n";
+    if (partition != nullptr) {
+        std::cout << "  Partición: LBA " << partition->first_lba << " ("
+                  << partition->first_lba * result.layout.sector_size / kMib
+                  << " MiB)\n";
+    }
+    std::cout << "  Archivos: " << result.files.size() << "\n"
+              << "  Cargador: "
+              << (plan.syslinux ? "SYSLINUX (ldlinux.sys)"
+                                : "EFI/BOOT/BOOTX64.EFI")
+              << "\n"
+              << "  Manifiesto: " << result.manifest.manifest_sha256.substr(0, 16)
+              << "…\n";
+    return 0;
+}
+
+std::string outcome_name(booteable::PrepOutcome outcome) {    using booteable::PrepOutcome;
     switch (outcome) {
     case PrepOutcome::Verified:
         return "VERIFICADO";
@@ -623,6 +789,9 @@ int main(int argc, char** argv) {
     }
     if (args[0] == "inspect") {
         return command_inspect(rest);
+    }
+    if (args[0] == "media") {
+        return command_media(rest);
     }
     if (args[0] == "flash") {
         return command_flash(rest);

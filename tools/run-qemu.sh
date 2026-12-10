@@ -20,6 +20,7 @@ MARKER="${QEMU_MARKER:-BOOTEABLE-BOOT-OK}"
 IMAGE=""
 SECURE_BOOT=0
 SECTOR_SIZE=512
+FIRMWARE="${QEMU_FIRMWARE:-uefi}"
 
 usage() {
     cat <<'EOF'
@@ -35,6 +36,9 @@ Uso: tools/run-qemu.sh [opciones]
                       4Kn se presenta con virtio-blk de bloque lógico 4096.
   --secure-boot       Prueba negativa: usa OVMF con Secure Boot activo y exige
                       que el binario sin firma NO arranque.
+  --firmware NOMBRE   uefi (por defecto) o bios. SeaBIOS arranca la imagen por
+                      el MBR; no requiere OVMF.
+  --marker TEXTO      Marcador que debe aparecer en la consola serie.
   --log RUTA          Archivo de salida serie (por defecto build/qemu-serial.log).
   -h, --help          Esta ayuda.
 
@@ -68,6 +72,14 @@ while [[ $# -gt 0 ]]; do
         --secure-boot)
             SECURE_BOOT=1
             shift
+            ;;
+        --firmware)
+            FIRMWARE="$2"
+            shift 2
+            ;;
+        --marker)
+            MARKER="$2"
+            shift 2
             ;;
         --log)
             LOG="$2"
@@ -161,43 +173,107 @@ fi
 
 mkdir -p "$(dirname "$LOG")"
 
-VARS_COPY="$BUILD/ovmf_vars.fd"
-MACHINE_ARGS="q35"
-if [[ "$SECURE_BOOT" -eq 1 ]]; then
-    VARS_COPY="$BUILD/ovmf_vars_secure.fd"
-    MACHINE_ARGS="q35,smm=on"
-fi
-cp -f "$OVMF_VARS_FILE" "$VARS_COPY"
-
-QEMU_ARGS=(
-    -machine "$MACHINE_ARGS"
-    -m 256
-    -net none
-    -no-reboot
-    -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE_FILE"
-    -drive "if=pflash,format=raw,file=$VARS_COPY"
-)
-
-if [[ "$SECURE_BOOT" -eq 1 ]]; then
-    QEMU_ARGS+=(-global driver=cfi.pflash01,property=secure,value=on)
-fi
-
-if [[ -n "$IMAGE" ]]; then
-    # La imagen ya contiene MBR, GPT y la ESP FAT32 con BOOTX64.EFI. Para 4Kn
-    # se usa virtio-blk con bloque lógico de 4096; el firmware ve un disco 4Kn.
-    if [[ "$SECTOR_SIZE" == "4096" ]]; then
-        QEMU_ARGS+=(
-            -drive "file=$IMAGE,format=raw,if=none,id=bootdisk"
-            -device "virtio-blk-pci,drive=bootdisk,logical_block_size=4096,physical_block_size=4096")
-    else
-        QEMU_ARGS+=(-drive "file=$IMAGE,format=raw")
+if [[ "$FIRMWARE" == "bios" ]]; then
+    if [[ -z "$IMAGE" ]]; then
+        echo "El firmware BIOS requiere --image RUTA." >&2
+        exit 2
     fi
+    if [[ "$SECURE_BOOT" -eq 1 ]]; then
+        echo "Secure Boot no se aplica al firmware BIOS." >&2
+        exit 2
+    fi
+    # SeaBIOS arranca por el MBR y el boot sector del volumen.
+    QEMU_ARGS=(
+        -machine pc
+        -m 256
+        -net none
+        -no-reboot
+        -drive "file=$IMAGE,format=raw"
+    )
 else
-    # Sin imagen: se arma una ESP temporal con el directorio build/esp y la
-    # opción `fat:rw:` de QEMU; no se necesita mkfs.vfat, mtools ni root.
-    mkdir -p "$ESP_DIR/EFI/BOOT"
-    cp -f "$EFI" "$ESP_DIR/EFI/BOOT/BOOTX64.EFI"
-    QEMU_ARGS+=(-drive "file=fat:rw:$ESP_DIR,format=raw")
+    if [[ "$SECURE_BOOT" -eq 1 ]]; then
+        OVMF_CODE_FILE="$(first_file \
+            "${OVMF_CODE:-}" \
+            /usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
+            /usr/share/ovmf/OVMF_CODE_4M.secboot.fd \
+            /usr/share/OVMF/OVMF_CODE.secboot.fd \
+            /usr/share/ovmf/OVMF_CODE.secboot.fd)" || true
+
+        OVMF_VARS_FILE="$(first_file \
+            "${OVMF_VARS:-}" \
+            /usr/share/OVMF/OVMF_VARS_4M.ms.fd \
+            /usr/share/ovmf/OVMF_VARS_4M.ms.fd \
+            /usr/share/ovmf/OVMF_VARS.ms.fd \
+            /usr/share/ovmf/OVMF_VARS.ms.fd)" || true
+    else
+        OVMF_CODE_FILE="$(first_file \
+            "${OVMF_CODE:-}" \
+            /usr/share/OVMF/OVMF_CODE_4M.fd \
+            /usr/share/ovmf/OVMF_CODE_4M.fd \
+            /usr/share/OVMF/OVMF_CODE.fd \
+            /usr/share/ovmf/OVMF.fd \
+            /usr/share/edk2/x64/OVMF_CODE.fd \
+            /usr/share/edk2-ovmf/x64/OVMF_CODE.fd)" || true
+
+        OVMF_VARS_FILE="$(first_file \
+            "${OVMF_VARS:-}" \
+            /usr/share/OVMF/OVMF_VARS_4M.fd \
+            /usr/share/ovmf/OVMF_VARS_4M.fd \
+            /usr/share/ovmf/OVMF_VARS.fd \
+            /usr/share/ovmf/OVMF_VARS.fd \
+            /usr/share/edk2/x64/OVMF_VARS.fd \
+            /usr/share/edk2-ovmf/x64/OVMF_VARS.fd)" || true
+    fi
+
+    if [[ -z "$OVMF_CODE_FILE" || -z "$OVMF_VARS_FILE" ]]; then
+        if [[ "$SECURE_BOOT" -eq 1 ]]; then
+            echo "No se encontró OVMF con Secure Boot; se salta la prueba negativa." >&2
+        else
+            echo "No se encontró OVMF (OVMF_CODE/OVMF_VARS); se salta la prueba virtual." >&2
+        fi
+        exit 77
+    fi
+
+    VARS_COPY="$BUILD/ovmf_vars.fd"
+    MACHINE_ARGS="q35"
+    if [[ "$SECURE_BOOT" -eq 1 ]]; then
+        VARS_COPY="$BUILD/ovmf_vars_secure.fd"
+        MACHINE_ARGS="q35,smm=on"
+    fi
+    cp -f "$OVMF_VARS_FILE" "$VARS_COPY"
+
+    QEMU_ARGS=(
+        -machine "$MACHINE_ARGS"
+        -m 256
+        -net none
+        -no-reboot
+        -drive "if=pflash,format=raw,readonly=on,file=$OVMF_CODE_FILE"
+        -drive "if=pflash,format=raw,file=$VARS_COPY"
+    )
+
+    if [[ "$SECURE_BOOT" -eq 1 ]]; then
+        QEMU_ARGS+=(-global driver=cfi.pflash01,property=secure,value=on)
+    fi
+fi
+
+if [[ "$FIRMWARE" != "bios" ]]; then
+    if [[ -n "$IMAGE" ]]; then
+        # La imagen ya contiene MBR, GPT y la ESP FAT32 con BOOTX64.EFI. Para
+        # 4Kn se usa virtio-blk con bloque lógico de 4096; el firmware ve 4Kn.
+        if [[ "$SECTOR_SIZE" == "4096" ]]; then
+            QEMU_ARGS+=(
+                -drive "file=$IMAGE,format=raw,if=none,id=bootdisk"
+                -device "virtio-blk-pci,drive=bootdisk,logical_block_size=4096,physical_block_size=4096")
+        else
+            QEMU_ARGS+=(-drive "file=$IMAGE,format=raw")
+        fi
+    else
+        # Sin imagen: se arma una ESP temporal con el directorio build/esp y la
+        # opción `fat:rw:` de QEMU; no se necesita mkfs.vfat, mtools ni root.
+        mkdir -p "$ESP_DIR/EFI/BOOT"
+        cp -f "$EFI" "$ESP_DIR/EFI/BOOT/BOOTX64.EFI"
+        QEMU_ARGS+=(-drive "file=fat:rw:$ESP_DIR,format=raw")
+    fi
 fi
 
 if [[ "$HEADLESS" -eq 0 && -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then

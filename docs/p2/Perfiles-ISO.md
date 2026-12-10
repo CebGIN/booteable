@@ -59,7 +59,7 @@ Se acepta si la ISO contiene:
 - los módulos `.c32` necesarios;
 - kernel/initrd.
 
-`SyslinuxBootProvisioner` instala SYSLINUX en MBR + FAT16/FAT32. No se acepta
+`plan_syslinux_boot` instala SYSLINUX en MBR + FAT16/FAT32. No se acepta
 BIOS + GPT.
 
 ### 2.4 Nombres

@@ -93,6 +93,31 @@ add_custom_command(
 
 add_custom_target(booteable_embedded DEPENDS "${EMBEDDED_CPP}")
 
+# --- SYSLINUX incrustado ---------------------------------------------------------
+# Los binarios de SYSLINUX viajan en el preparador; nunca se ejecuta `syslinux`
+# en runtime. `assets/syslinux/README.md` documenta su procedencia y SHA-256.
+set(SYSLINUX_ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/syslinux")
+set(SYSLINUX_HPP "${GENERATED_DIR}/EmbeddedSyslinux.hpp")
+set(SYSLINUX_CPP "${GENERATED_DIR}/EmbeddedSyslinux.cpp")
+
+add_custom_command(
+    OUTPUT "${SYSLINUX_HPP}" "${SYSLINUX_CPP}"
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-bootloaders.py"
+            --assets "${SYSLINUX_ASSETS_DIR}"
+            --output-dir "${GENERATED_DIR}"
+    DEPENDS
+        "${SYSLINUX_ASSETS_DIR}/mbr.bin"
+        "${SYSLINUX_ASSETS_DIR}/ldlinux.vbr.bin"
+        "${SYSLINUX_ASSETS_DIR}/ldlinux.sys.template"
+        "${SYSLINUX_ASSETS_DIR}/ldlinux.c32"
+        "${SYSLINUX_ASSETS_DIR}/memdisk"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-bootloaders.py"
+    COMMENT "Incrustando SYSLINUX y calculando sus SHA-256"
+    VERBATIM)
+
+add_custom_target(booteable_syslinux_assets DEPENDS "${SYSLINUX_CPP}")
+
 # El target público depende del incrustado para que el comando EFI se ejecute
 # una sola vez, aunque haya varios consumidores en paralelo.
 add_custom_target(bootx64_efi ALL)
@@ -121,6 +146,9 @@ add_library(booteable_core STATIC
     src/partition/PartitionLayout.cpp
     src/partition/MbrWriter.cpp
     src/partition/GptWriter.cpp
+    src/boot/BootProvisioner.cpp
+    src/boot/UefiBoot.cpp
+    src/boot/SyslinuxBoot.cpp
     src/image/MediaImageBuilder.cpp
     src/image/MediaVerifier.cpp
     src/device/DeviceIdentity.cpp
@@ -132,11 +160,15 @@ add_library(booteable_core STATIC
     src/device/FileDeviceWriter.cpp
     src/device/FaultyDeviceWriter.cpp
     src/device/DeviceFlasher.cpp
+    src/device/RawImageFlasher.cpp
+    src/device/MediaImageFlasher.cpp
     src/app/FakePrepController.cpp
+    src/app/MediaPlanner.cpp
     src/app/PrepController.cpp
     src/app/PrepRunner.cpp
-    "${EMBEDDED_CPP}")
-add_dependencies(booteable_core booteable_embedded)
+    "${EMBEDDED_CPP}"
+    "${SYSLINUX_CPP}")
+add_dependencies(booteable_core booteable_embedded booteable_syslinux_assets)
 target_include_directories(booteable_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${GENERATED_DIR}")
@@ -262,7 +294,10 @@ add_executable(booteable_tests
     tests/test_ui_flow_p2.cpp
     tests/test_ui_scene_p2.cpp
     tests/test_partition_layout.cpp
-    tests/test_media_builder.cpp)
+    tests/test_media_builder.cpp
+    tests/test_boot_provisioner.cpp
+    tests/test_raw_flasher.cpp
+    tests/test_runner_media.cpp)
 target_include_directories(booteable_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(booteable_tests PRIVATE booteable_core booteable_ui)
 booteable_warnings(booteable_tests)
@@ -296,7 +331,10 @@ set(BOOTEABLE_TEST_SUITES
     ui_flow_p2
     ui_scene_p2
     partition_layout
-    media_builder)
+    media_builder
+    boot_provisioner
+    raw_flasher
+    runner_media)
 
 foreach(suite IN LISTS BOOTEABLE_TEST_SUITES)
     add_test(NAME test_${suite} COMMAND booteable_tests ${suite})
@@ -379,6 +417,34 @@ set_tests_properties(qemu_boot_4kn PROPERTIES
     TIMEOUT 240
     RESOURCE_LOCK qemu_ovmf
     ENVIRONMENT "BUILD_DIR=${CMAKE_BINARY_DIR};QEMU_TIMEOUT=60")
+
+# WP12: extracción de una ISO real y arranque del medio resultante.
+# Cada combinación cubre un criterio de salida del plan.
+foreach(case IN ITEMS "uefi;gpt;fat32" "uefi;mbr;fat32"
+                       "bios;mbr;fat16" "bios;mbr;fat32")
+    list(GET case 0 firmware)
+    list(GET case 1 scheme)
+    list(GET case 2 fs)
+    add_test(NAME qemu_boot_media_${firmware}_${scheme}_${fs}
+        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-qemu-boot-media.sh"
+                "$<TARGET_FILE:booteable-image>"
+                "${Python3_EXECUTABLE}"
+                "${CMAKE_BINARY_DIR}"
+                "${firmware}" "${scheme}" "${fs}")
+    set_tests_properties(qemu_boot_media_${firmware}_${scheme}_${fs} PROPERTIES
+        SKIP_RETURN_CODE 77
+        TIMEOUT 180
+        RESOURCE_LOCK qemu_ovmf
+        ENVIRONMENT "BUILD_DIR=${CMAKE_BINARY_DIR};QEMU_TIMEOUT=60")
+endforeach()
+
+# WP12: rechazos del comando `media` sin llegar a QEMU.
+add_test(NAME media_cli
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-media-cli.sh"
+            "$<TARGET_FILE:booteable-image>"
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_BINARY_DIR}")
+set_tests_properties(media_cli PROPERTIES TIMEOUT 120)
 
 # Atajo de WP5: reparte las suites entre núcleos para cumplir el presupuesto de
 # dos minutos en un equipo de cuatro núcleos.

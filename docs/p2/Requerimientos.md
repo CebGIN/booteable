@@ -243,10 +243,10 @@ scripts de prueba pueden usar Python en build/test, nunca en la preparación.
 
 ### RNF-P2-03 · SYSLINUX en build
 
-El arranque BIOS necesita los binarios de SYSLINUX (`ldlinux.bss`,
-`ldlinux.sys`, `mbr.bin`). Se incorporan en tiempo de compilación desde el
-paquete del sistema. Si faltan, CMake falla con un mensaje que indica cómo
-instalarlos.
+El arranque BIOS necesita los binarios de SYSLINUX (`ldlinux.bss` como VBR,
+`ldlinux.sys` como plantilla, `mbr.bin`, `ldlinux.c32` y `memdisk`). Se guardan
+en `assets/syslinux/` y se incorporan al binario en tiempo de compilación. Si
+falta un archivo, CMake falla con un mensaje que indica cómo restaurarlo.
 
 ### RNF-P2-04 · Seguridad de datos
 

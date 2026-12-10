@@ -1,7 +1,6 @@
 # Parte 2 · Preparador de medios USB booteables
 
-Estado: **WP8, WP9, WP10, WP11 y WP14 implementados; WP12, WP13, WP15 y
-WP16 pendientes**.
+Estado: **WP8–WP14 implementados; WP15 y WP16 pendientes**.
 Alcance: **FAT32 + FAT16**, sin exFAT ni perfil Windows específico.
 
 Este directorio contiene la documentación de la segunda parte de la asignatura.
@@ -27,9 +26,10 @@ arranque propio.
 
 La UI simple de WP14 se abre con `./build/booteable --p2`. Usa tres pantallas
 (selección, confirmación y progreso/resultado), un `LineEdit` para la ruta de la
-imagen y filas de opción con `↑/↓` y `←/→`. Mientras WP13 no implemente el
-runner de medios, `start_media` real sigue devolviendo error; las suites
-`ui_flow_p2` y `ui_scene_p2` ejercitan el flujo con `FakePrepController`.
+imagen y filas de opción con `↑/↓` y `←/→`. El runner real de WP13 atiende
+`start_media`; la entrada por defecto conserva el wizard de la parte 1 y sus
+pruebas de regresión. Las suites `ui_flow_p2` y `ui_scene_p2` ejercitan el flujo
+con `FakePrepController` y layouts de 80×24 y 120×40.
 
 ## Recortes de alcance
 
@@ -78,8 +78,8 @@ reconocida, pero no la inspecciona ni configura su arranque.
 | Inspección de imágenes e ISO9660 | Implementado (WP9) |
 | FAT16/FAT32 | Implementado (WP10) |
 | MBR/GPT y constructor del medio | Implementado (WP11) |
-| Arranque UEFI y SYSLINUX BIOS | Pendiente (WP12) |
-| Runner, raw y controlador | Pendiente (WP13) |
+| Arranque UEFI y SYSLINUX BIOS | Implementado (WP12) |
+| Runner, raw y controlador | Implementado (WP13) |
 | UI simple | Implementado (WP14) |
 | Pruebas, fixtures y CLI mínimo | Pendiente (WP15) |
 | Integración y entrega | Pendiente (WP16) |
@@ -87,7 +87,21 @@ reconocida, pero no la inspecciona ni configura su arranque.
 WP11 agrega `PartitionLayout`, `MbrWriter`, `GptWriter`, `MediaImageBuilder` y
 `MediaVerifier` para construir y releer una imagen extraída completa. La
 construcción del volumen usa el `FatBuilder`/`FatLayout` de WP10; no hay una
-segunda implementación de FAT en el árbol integrado.
+segunda implementación de FAT en el árbol integrado. WP12 agrega `src/boot/`:
+`BootProvisioner` elige UEFI o BIOS, `UefiBoot` copia `EFI/BOOT/BOOTX64.EFI` y
+`SyslinuxBoot` instala SYSLINUX en MBR, boot sector y `ldlinux.sys` usando los
+binarios de `assets/syslinux/`, incrustados en la compilación.
+
+WP13 agrega `src/device/RawImageFlasher.{hpp,cpp}` para la copia raw por
+bloques con SHA-256 y limpieza de cola, `src/device/MediaImageFlasher.{hpp,cpp}`
+para escribir y verificar el medio extraído por hash de regiones (el
+`ImageVerifier` de P1 no acepta los nombres largos de WP10),
+`src/app/MediaPlanner.{hpp,cpp}` para validar y planificar la extracción, y la
+implementación real de
+`IPrepRunner::run_media` e `IPrepController::start_media`. Los tres modos
+comparten el hilo, la pausa antes de escribir y la cancelación honesta del modo
+integrado. Las suites `raw_flasher` y `runner_media` cubren los tres despachos
+sin USB ni root.
 
 La documentación se escribió antes de implementar para fijar el alcance y evitar
 que la UI o las pruebas inventen reglas que el dominio no valida.

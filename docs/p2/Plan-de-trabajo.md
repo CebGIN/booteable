@@ -157,6 +157,8 @@ Implementación:
 ### WP12 · Arranque
 
 **Depende de:** WP10 + WP11.
+**Estado:** implementado. SYSLINUX viaja incrustado en el binario; en tiempo de
+ejecución no se invoca la herramienta `syslinux`.
 **Objetivo:** copiar o instalar el cargador correcto.
 
 Entregables:
@@ -173,9 +175,36 @@ Criterio de salida:
 - BIOS + GPT se rechaza.
 - La ISO sin cargador se rechaza antes de escribir.
 
+Implementación:
+
+- `src/boot/BootPlan.hpp` define el plan (`BootFile`, `BootPatch`, `BootPlan`)
+  que comparten UEFI y BIOS; el contenido de un archivo puede viajar en memoria
+  o leerse de la ISO en un offset concreto.
+- `src/boot/UefiBoot.{hpp,cpp}` elige `EFI/BOOT/BOOTX64.EFI`, comprueba la firma
+  `MZ` y copia el árbol `EFI/` con la ruta canónica.
+- `src/boot/SyslinuxBoot.{hpp,cpp}` arma el medio BIOS: adapta `isolinux.cfg` a
+  `syslinux.cfg`, copia los módulos, reubica `ldlinux.sys`, parchea el mapa de
+  sectores y los ADV, y fusiona `ldlinux.bss` sobre el BPB del volumen.
+- `assets/syslinux/` guarda los binarios de referencia (`mbr.bin`,
+  `ldlinux.vbr.bin`, `ldlinux.sys.template`, `ldlinux.c32`, `memdisk`) con su
+  `COPYING`; `tools/embed-bootloaders.py` los convierte en `EmbeddedSyslinux.*`
+  y fija sus SHA-256 en la compilación.
+- `src/image/MediaImageBuilder.{hpp,cpp}` aplica el plan: escribe MBR con el
+  código de SYSLINUX, fusiona el VBR después de la FAT y verifica la relectura
+  con `verify_syslinux_install` (firma del MBR, partición activa, firma y
+  puntero al primer sector de `ldlinux.sys`).
+- CLI `media`: extrae una ISO al medio, elige UEFI/BIOS, GPT/MBR y FAT16/FAT32,
+  y rechaza sin crear la salida cuando no hay cargador o la combinación es
+  inválida.
+- Suites: `boot_provisioner` (planificador, parches y verificaciones), más
+  `media_cli` y `qemu_boot_media_*` para los arranques reales.
+
 ### WP13 · Runner, raw y controlador
 
 **Depende de:** WP9 + WP10 + WP11 + WP12.
+**Estado:** implementado. `PrepRunner::run_media` despacha los tres modos sobre
+el mismo hilo y la misma pausa que P1; `RawImageFlasher` copia y verifica por
+SHA-256; `MediaPlanner` valida y arma el plan de extracción.
 **Objetivo:** unificar los modos y la escritura raw.
 
 Entregables:
@@ -195,11 +224,29 @@ Criterio de salida:
 - La cancelación deja `Incomplete`.
 - No quedan descriptores abiertos.
 
+Implementación:
+
+- `src/device/RawImageFlasher.{hpp,cpp}` copia la imagen en bloques de 1 MiB,
+  sincroniza, relee y compara SHA-256. Si el destino es mayor y la imagen es
+  ISO/híbrida limpia la cola; con GPT exige tamaño exacto. El escritor se
+  inyecta para probar con archivos regulares y fallos simulados.
+- `src/app/MediaPlanner.{hpp,cpp}` valida la matriz, estima capacidad y
+  comprueba el cargador antes de abrir el dispositivo.
+- `PrepRunner::run_media` despacha `Builtin` → `run`, `Raw` →
+  `RawImageFlasher` e `IsoExtract` → `MediaImageBuilder` +
+  `MediaImageFlasher` (verificación por hash de regiones, porque
+  `ImageVerifier` es específico de la imagen P1).
+  Las etapas nuevas de `PrepStage` se agregaron al final del enum y el
+  mapeo de progreso vive en el runner.
+- `PrepController` implementa `inspect_image`, `image_candidates` y
+  `start_media` reutilizando hilo, mutex, cancelación y pausa de `start`.
+- Suites: `raw_flasher` y `runner_media`.
+
 ### WP14 · UI simple
 
 **Depende de:** WP13.
-**Estado:** implementado sobre los contratos de WP8 y `FakePrepController`; el
-runner real de medios llega con WP13.
+**Estado:** implementado. La UI consume `start_media` de WP13 y los contratos de
+WP8; el flujo real ya no depende de un runner simulado.
 **Objetivo:** recorrer el flujo sin lógica de negocio.
 
 Pantallas:
@@ -239,8 +286,8 @@ Implementación:
 - `assets/ui/booteable_media*.gscene` define el shell sin rail, la selección con
   `LineEdit` para ruta y etiqueta, la confirmación ampliada y la pantalla de
   progreso/resultado.
-- La entrada `./build/booteable --p2` abre la UI simple. Mientras WP13 no esté,
-  el flujo real de medios se rechaza con un mensaje explícito.
+- La entrada `./build/booteable --p2` abre la UI simple y usa el runner real de
+  WP13 para los tres modos.
 - Suites: `ui_flow_p2` y `ui_scene_p2`, con layouts de 80×24 y 120×40.
 
 ### WP15 · Pruebas, fixtures y CLI mínimo
