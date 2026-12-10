@@ -13,6 +13,8 @@ void run_layout_tests();
 void run_gpt_tests();
 void run_fat32_tests();
 void run_file_tree_tests();
+void run_fat16_tests();
+void run_fat32_generic_tests();
 void run_image_roundtrip_tests();
 void run_safety_policy_tests();
 void run_sysfs_source_tests();
@@ -49,6 +51,8 @@ const Suite kSuites[] = {
     {"gpt", &run_gpt_tests},
     {"fat32", &run_fat32_tests},
     {"file_tree", &run_file_tree_tests},
+    {"fat16", &run_fat16_tests},
+    {"fat32_generic", &run_fat32_generic_tests},
     {"image_roundtrip", &run_image_roundtrip_tests},
     {"safety_policy", &run_safety_policy_tests},
     {"sysfs_source", &run_sysfs_source_tests},

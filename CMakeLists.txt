@@ -105,6 +105,7 @@ add_library(booteable_core STATIC
     src/core/Crc32.cpp
     src/core/Sha256.cpp
     src/fs/FileTree.cpp
+    src/fs/FatLayout.cpp
     src/image/ImageLayout.cpp
     src/image/GptWriter.cpp
     src/image/ImageFile.cpp
@@ -219,6 +220,8 @@ add_executable(booteable_tests
     tests/test_gpt.cpp
     tests/test_fat32.cpp
     tests/test_file_tree.cpp
+    tests/test_fat16.cpp
+    tests/test_fat32_generic.cpp
     tests/test_image_roundtrip.cpp
     tests/test_safety_policy.cpp
     tests/test_sysfs_source.cpp
@@ -244,6 +247,8 @@ set(BOOTEABLE_TEST_SUITES
     gpt
     fat32
     file_tree
+    fat16
+    fat32_generic
     image_roundtrip
     safety_policy
     sysfs_source
