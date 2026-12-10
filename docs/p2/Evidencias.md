@@ -31,6 +31,8 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 | 2026-12-10 | `7b3dd55` | `ctest --test-dir build -j4 --output-on-failure` | 40/40 OK (WP8–WP12 integrados; incluye `boot_provisioner`, `media_cli`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 269.63 s |
 | 2026-12-10 | `b27dd75` | `ctest --test-dir build -j4 --output-on-failure` | 36/36 OK en la rama de WP14 antes de integrar WP12/WP13 (agrega `ui_flow_p2` y `ui_scene_p2`) | 64.64 s |
 | 2026-12-10 | `5eedf0c` | `ctest --test-dir build -j4 --output-on-failure` | 44/44 OK tras integrar WP12 y WP13 (incluye `ui_flow_p2`, `ui_scene_p2`, `boot_provisioner`, `raw_flasher`, `runner_media`, `media_cli`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 149.27 s |
+| 2026-12-10 | `de75e1d` | `cmake -S . -B build-wp16 -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp16 -j4` | OK; sin avisos del compilador (sólo `clock skew` de `/mnt/c` en WSL) | — |
+| 2026-12-10 | `de75e1d` | `ctest --test-dir build-wp16 -j4 --output-on-failure` | **46/46 OK**: WP8–WP15 integrados, incluye `prepare_cli`, `prep_controller_p2`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn | 311.92 s |
 
 La corrida `ad407fd` es la integración de WP9 + WP10 + WP11. `MediaImageBuilder`
 usa el `FatBuilder`/`FatLayout` de WP10 y `MediaVerifier` de WP11; no queda una
@@ -102,10 +104,10 @@ hardware. La entrada por defecto conserva el wizard de la parte 1.
 
 | Suite | Casos | Resultado |
 |---|---|---|
-| `raw_flasher` | Copia SHA-256, cola, corrupción, cancelación, tamaño exacto y `ENODEV` | Pendiente de corrida canónica en WSL |
-| `runner_media` | Despacho de modos, pausa sin escritura y extracción verificada | Pendiente de corrida canónica en WSL |
-| `prep_controller_p2` | Controlador con runner inyectado: despacho, pausa, cancelación e inspección | Pendiente de corrida canónica en WSL |
-| `prepare_cli` | Matriz, raw, rechazos, corrupción del cargador y determinismo | Pendiente de corrida canónica en WSL |
+| `raw_flasher` | Copia SHA-256, cola, corrupción, cancelación, tamaño exacto y `ENODEV` | OK |
+| `runner_media` | Despacho de modos, pausa sin escritura y extracción verificada | OK |
+| `prep_controller_p2` | Controlador con runner inyectado: despacho, pausa, cancelación e inspección | OK |
+| `prepare_cli` | Matriz, raw, rechazos, corrupción del cargador y determinismo | OK (4 combinaciones de extracción + raw) |
 
 Comandos:
 
@@ -116,23 +118,36 @@ ctest --test-dir build -R 'raw_flasher|runner_media|prep_controller_p2|prepare_c
 ctest --test-dir build -j4 --output-on-failure
 ```
 
-La corrida canónica de estas suites se completa en WSL antes del tag
-`entrega-p2` y se registra en la sección 2.6.
+La corrida canónica se ejecutó en WSL Ubuntu 24.04 con código `de75e1d` y
+registró 46/46 en verde. Durante la integración `prepare_cli` falló en
+`bios_mbr_fat16`: la validación de WP15 exigía un `isolinux.bin` visible, mientras
+WP12 instala SYSLINUX desde los binarios incrustados y sólo necesita
+`isolinux.cfg` en el árbol ISO. `ImageProbe` ahora marca como BIOS-compatible una
+ISO con configuración visible y la suite quedó verde (sección 2.7).
 
 ### 2.2 Inspección de imágenes
 
 | Imagen | Tamaño | Tipo | BIOS | UEFI | Resultado |
 |---|---|---|---|---|---|
-| `test-linux.iso` | | ISO9660 | | | |
-| Debian netinst | | ISO9660 | | | |
+| `build-wp16/wp12-boot.iso` | 1 583 104 B | ISO9660 | Sí (`isolinux.cfg`) | Sí (`BOOTX64.EFI`) | Extraída en las cuatro combinaciones y arrancada en QEMU |
+| `build-wp16/efi/BOOTX64.EFI` | 9 492 B | PE32+ EFI | — | Sí | Firma `MZ`, marcador `BOOTEABLE-BOOT-OK` |
+
+SHA-256 de la fixture: `644f8d006257cd8d0c9139860532b9f89783f09dd689308004d71a6b6d36ef98`.
+SHA-256 del EFI incrustado: `9aafbe5315be852655eaa919b3ee471c1455af3fc2852926305749e376f03292`.
+Debian netinst no se usó: la fixture determinista cubre las mismas rutas sin red.
 
 ### 2.3 Medios construidos
 
 | Medio | Modo | Esquema | Arranque | FS | SHA-256 | Verificado |
 |---|---|---|---|---|---|---|
-| `build/media-linux-uefi.img` | ISO | GPT | UEFI | FAT32 | | |
-| `build/media-linux-bios.img` | ISO | MBR | BIOS | FAT32 | | |
-| `build/raw-linux.img` | Raw | Imagen | Detectado | Imagen | | |
+| `build-wp16/wp12-uefi-gpt-fat32.img` | ISO | GPT | UEFI | FAT32 | `e13fa02c3a8779ec87299539f046756a8f1557200bc76cf336c1ff258fb70ab0` | Sí |
+| `build-wp16/wp12-uefi-mbr-fat32.img` | ISO | MBR | UEFI | FAT32 | `dd0c6e9026c62165cd373450a09c94b08980f88936d4770c7a7ba216a3a868f6` | Sí |
+| `build-wp16/wp12-bios-mbr-fat16.img` | ISO | MBR | BIOS | FAT16 | `6251b6ecb3556eac3f64ce6224fc5ce0647bd86147410871b95ead2c6f7cd291` | Sí |
+| `build-wp16/wp12-bios-mbr-fat32.img` | ISO | MBR | BIOS | FAT32 | `75f0f3efd7296ed7c3518d1dfffa4cea05680b6af6234099bd260a65917dde20` | Sí |
+
+Los cuatro medios tienen 64 MiB y se construyeron con `booteable-image media`
+desde la misma fixture; `prepare_cli` comprueba además el determinismo del
+comando `prepare`.
 
 ### 2.4 QEMU
 
@@ -148,14 +163,18 @@ La corrida canónica de estas suites se completa en WSL antes del tag
 
 ### 2.5 Prueba física
 
+**Estado:** checklist listo en [`Prueba-fisica.md`](Prueba-fisica.md); ejecución
+**pendiente en el laboratorio**. No se conectó ninguna USB física en este
+entorno: primero pasaron las 46 suites headless y los cuatro arranques QEMU.
+
 | Caso | Equipo | USB | Resultado | Evidencia |
 |---|---|---|---|---|
-| P2-F01 Raw UEFI | | | | |
-| P2-F02 Raw BIOS | | | | |
-| P2-F03 ISO UEFI | | | | |
-| P2-F04 ISO BIOS | | | | |
-| P2-F08 Cancelación | | | | |
-| P2-F09 Desconexión | | | | |
+| P2-F01 Raw UEFI | Laboratorio (pendiente) | Dedicada | Pendiente | Captura del menú UEFI |
+| P2-F02 Raw BIOS | Laboratorio (pendiente) | Dedicada | Pendiente | Captura del firmware |
+| P2-F03 ISO UEFI | Laboratorio (pendiente) | Dedicada | Pendiente | Captura del instalador |
+| P2-F04 ISO BIOS | Laboratorio (pendiente) | Dedicada | Pendiente | Captura del menú SYSLINUX |
+| P2-F08 Cancelación | Laboratorio (pendiente) | Dedicada | Pendiente | Resultado `Incompleto` |
+| P2-F09 Desconexión | Laboratorio (pendiente) | Dedicada | Pendiente | Resultado `Desconectado` |
 
 ### 2.6 Fixtures FAT (WP10)
 
@@ -176,6 +195,34 @@ build/fat-fixtures/fat16.img: 9 files, 10/8064 clusters
 $ fsck.vfat -n build/fat-fixtures/fat32.img
 build/fat-fixtures/fat32.img: 9 files, 11/80628 clusters
 ```
+
+### 2.7 WP16 · Integración y entrega
+
+| Elemento | Valor |
+|---|---|
+| Árbol de código | `de75e1d` (documentación final y tag `entrega-p2`) |
+| Entorno | WSL Ubuntu 24.04, GCC 13.3, CMake, Python 3.12, QEMU + OVMF 4M |
+| Build | `cmake -S . -B build-wp16 -DCMAKE_BUILD_TYPE=Debug && cmake --build build-wp16 -j4` → OK |
+| CTest | `ctest --test-dir build-wp16 -j4 --output-on-failure` → **46/46 OK**, 311,92 s |
+| UEFI | `qemu_boot`, `qemu_boot_image`, `qemu_boot_4kn`, `qemu_boot_media_uefi_gpt_fat32`, `qemu_boot_media_uefi_mbr_fat32` → `BOOTEABLE-BOOT-OK` |
+| BIOS | `qemu_boot_media_bios_mbr_fat16`, `qemu_boot_media_bios_mbr_fat32` → `BOOTEABLE-BIOS-OK` |
+| Secure Boot | `qemu_secure_boot` → bloqueo del binario sin firma |
+| Procesos | Sin procesos `booteable`/`qemu-system` tras la corrida |
+| Montajes | Sin montajes con `booteable` |
+| Descriptores | Sin descriptores de procesos `booteable` colgados |
+| Diagrama P2 | Diferido según la prioridad de recorte 3 del plan |
+
+Comprobación de limpieza ejecutada el 2026-12-10T08:36:02Z:
+
+```text
+PROCESOS:
+MONTAJES DE BOOTEABLE:
+DESCRIPTORES DE PROCESOS BOOTEABLE:
+```
+
+La prueba física P2 sigue pendiente de laboratorio y no se presenta como
+realizada. El tag `entrega-p2` marca la documentación de entrega, no una prueba
+física ejecutada.
 
 ## 3. Plantilla de salida
 
@@ -207,4 +254,8 @@ $ ./build/booteable-image prepare --device build/usb.img \
 - [x] Ejecutar QEMU BIOS (WP12: FAT16 y FAT32, `BOOTEABLE-BIOS-OK`).
 - [x] Probar ISO Linux extraída en UEFI.
 - [x] Probar ISO Linux extraída en BIOS.
-- [ ] Registrar prueba física.
+- [x] Integrar WP15 y ejecutar las 46 suites (`de75e1d`).
+- [x] Documentar arranque UEFI y BIOS y cerrar el plan WP16.
+- [x] Verificar que no quedan procesos, montajes ni descriptores.
+- [x] Marcar la entrega con el tag `entrega-p2`.
+- [ ] Registrar prueba física en laboratorio (checklist listo).
