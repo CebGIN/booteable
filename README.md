@@ -56,7 +56,7 @@ headless. El flujo completo de la TUI está probado contra `FakePrepController` 
 contra el controlador real con archivos regulares; la única prueba que necesita
 hardware es P9.
 
-### Parte 2 · WP8–WP12 implementados, resto pendiente
+### Parte 2 · WP8–WP16 entregados
 
 La documentación de la segunda parte vive en [`docs/p2/`](docs/p2/README.md).
 El alcance aprobado incluye:
@@ -70,12 +70,13 @@ El alcance aprobado incluye:
 - validación de capacidad, límite de archivos y combinaciones incompatibles;
 - confirmación, progreso, cancelación, sincronización y verificación.
 
-La implementación se planifica en los paquetes **WP8–WP16**. WP8 (contratos y
-validación), WP9 (inspección de imágenes e ISO9660), WP10 (FAT16/FAT32), WP11
-(particiones, constructor y verificador del medio) y WP12 (arranque UEFI y BIOS
-con SYSLINUX embebido) están implementados; WP13–WP16 siguen pendientes. Las
-combinaciones no soportadas, como BIOS + GPT o una ISO sin cargador del destino,
-se rechazan con un motivo concreto antes de escribir.
+La implementación se completó en los paquetes **WP8–WP16** y quedó marcada con
+el tag anotado **`entrega-p2`**. WP8 (contratos), WP9 (inspección e ISO9660),
+WP10 (FAT16/FAT32), WP11 (particiones y medio), WP12 (UEFI y SYSLINUX), WP13
+(runner, raw y controlador), WP14 (UI simple), WP15 (CLI `prepare` y suites) y
+WP16 (integración, evidencias y entrega) están cerrados. Las combinaciones no
+soportadas, como BIOS + GPT o una ISO sin cargador del destino, se rechazan con
+un motivo concreto antes de escribir.
 
 **WP8** dejó los contratos y la validación de la matriz. **WP9** agrega
 `ImageProbe`, ISO9660 con Joliet/Rock Ridge `NM`, El Torito y la CLI `inspect`.
@@ -91,6 +92,18 @@ incrustan en la compilación, sin invocar `syslinux` en runtime. Las suites nuev
 cubren inspección, árbol de archivos, FAT, particiones, medio y planificador de
 arranque; `fsck_fat` comprueba las fixtures FAT con `fsck.vfat` cuando la
 herramienta está disponible.
+
+**WP13** unifica los modos `Builtin`, `Raw` e `IsoExtract` en `PrepRunner` y
+agrega `RawImageFlasher`/`MediaImageFlasher`, con pausa antes de escribir, hilo,
+cancelación y verificación por SHA-256. **WP14** abre la UI simple con
+`./build/booteable --p2` (selección, confirmación y progreso/resultado) sin
+mover la lógica de negocio a la interfaz. **WP15** agrega el comando `prepare`
+de la CLI para reproducir los tres modos sobre archivos regulares, sin root ni
+USB, y las suites `prep_controller_p2` y `prepare_cli`. **WP16** integra WP15 en
+`main`, corrige la detección BIOS con SYSLINUX incrustado, cubre las etapas P2
+en el formateador de la UI y registra la entrega en `docs/p2/Evidencias.md`.
+La corrida final fue **46/46 en verde** en WSL, con arranques UEFI y BIOS en
+QEMU; la prueba física queda documentada como pendiente de laboratorio.
 
 La ruta de la **parte 1** es **UEFI x86_64** con tabla **GPT** y una **ESP
 FAT32** que contiene `\EFI\BOOT\BOOTX64.EFI`. Es la ruta que el equipo de prueba
@@ -110,6 +123,9 @@ una USB física. La parte 2 agrega MBR, BIOS y extracción desde ISO.
 | [`docs/p1/Prueba-fisica.md`](docs/p1/Prueba-fisica.md) | Checklist de P9 en el equipo de laboratorio |
 | [`docs/p1/Guion-demo.md`](docs/p1/Guion-demo.md) | Guion de la demo y resultados esperados |
 | [`docs/p2/README.md`](docs/p2/README.md) | Índice de la parte 2: alcance, arquitectura, matriz, plan y pruebas |
+| [`docs/p2/Prueba-fisica.md`](docs/p2/Prueba-fisica.md) | Checklist P2 para el laboratorio (pendiente de ejecución) |
+| [`docs/p2/Guion-demo.md`](docs/p2/Guion-demo.md) | Guion de la demo y reproducción headless |
+| [`docs/p2/Evidencias.md`](docs/p2/Evidencias.md) | Build, CTest 46/46, QEMU UEFI/BIOS y hashes de la entrega |
 
 ## Requisitos
 
@@ -228,6 +244,19 @@ nada**. El medio resultante se relee con `MediaVerifier` y, en BIOS, además se
 comprueba la firma del MBR, la partición activa, el boot sector de SYSLINUX y el
 puntero al primer sector de `ldlinux.sys`.
 
+El mismo flujo se puede ejecutar sin USB con `prepare`, que inspecciona,
+valida y planifica antes de crear el destino:
+
+```bash
+./build/booteable-image prepare --device build/usb.img \
+  --image build/linux.iso --mode iso --scheme gpt \
+  --boot uefi --fs fat32 --label BOOTLAB --size-mb 1024 --yes
+
+./build/booteable-image prepare --device build/usb-bios.img \
+  --image build/linux.iso --mode iso --scheme mbr \
+  --boot bios --fs fat16 --size-mb 1024 --yes
+```
+
 `--size-mb` es el tamaño exacto del archivo. En una imagen de 64 MiB la ESP
 automática de 64 MiB no entra junto a la GPT, así que se reduce al mayor tamaño
 posible (unos 62 MiB, por encima del mínimo FAT32). Si se pide `--esp-mib`
@@ -304,10 +333,10 @@ ctest --test-dir build -j4 --output-on-failure
 ./build/booteable_tests prep_controller
 ```
 
-Las pruebas son headless, no requieren red, root ni una USB real. En un equipo
-de cuatro núcleos el conjunto completo tardó **62,0 s** en la última corrida y
-entre 69,6 y 93,5 s en corridas con más contención
-(ver [`docs/p1/Evidencias.md`](docs/p1/Evidencias.md)):
+Las pruebas son headless, no requieren red, root ni una USB real. La corrida
+final de la parte 2 completó **46/46 en 311,92 s** en WSL con cuatro núcleos
+(ver [`docs/p2/Evidencias.md`](docs/p2/Evidencias.md)); la parte 1 conserva sus
+tiempos históricos en [`docs/p1/Evidencias.md`](docs/p1/Evidencias.md):
 
 - `test_validation`, `test_fake_controller`, `test_core` (CRC32 y SHA-256),
   `test_layout`, `test_gpt`, `test_fat32` e `test_image_roundtrip`: dominio,
@@ -337,6 +366,14 @@ entre 69,6 y 93,5 s en corridas con más contención
   MBR, VBR, mapa de sectores y checksum de `ldlinux.sys`.
 - `media_cli`: el comando `media` rechaza una ISO sin cargador y BIOS + GPT sin
   crear el archivo, y extrae una ISO UEFI real.
+- `raw_flasher` y `runner_media`: copia raw con SHA-256, limpieza de cola,
+  cancelación y despacho de los tres modos con pausa antes de escribir.
+- `prep_controller_p2`: controlador con runner inyectado, hilos, pausa y
+  cancelación honesta.
+- `prepare_cli`: matriz de extracción, raw, rechazos sin salida, corrupción del
+  cargador y determinismo.
+- `ui_flow_p2` y `ui_scene_p2`: selección, confirmación y progreso con layouts
+  de 80×24 y 120×40.
 - `qemu_boot_media_uefi_gpt_fat32`, `qemu_boot_media_uefi_mbr_fat32`,
   `qemu_boot_media_bios_mbr_fat16` y `qemu_boot_media_bios_mbr_fat32`: extraen
   una ISO de prueba y arrancan el medio en OVMF o SeaBIOS comprobando el

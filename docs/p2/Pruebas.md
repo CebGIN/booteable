@@ -108,6 +108,15 @@ USB. WP11 agrega `partition_layout` y `media_builder`; este último usa el
 
 ### 2.4 Cobertura de WP15
 
+Durante la integración de WP16 se corrigió una discrepancia: `prepare` rechazaba
+el caso BIOS/MBR/FAT16 porque `ImageProbe` sólo marcaba soporte BIOS cuando veía
+`isolinux.bin` o una entrada El Torito, mientras `SyslinuxBoot` instala SYSLINUX
+desde los binarios incrustados y necesita únicamente `isolinux.cfg` visible en el
+árbol ISO. La suite `image_probe` cubre ahora una ISO sin El Torito BIOS y sin
+`isolinux.bin` pero con `isolinux.cfg`: informa soporte BIOS y aprueba la
+validación del modo extracción. `prepare_cli` pasa con las cuatro combinaciones
+válidas y el determinismo.
+
 `prep_controller_p2`:
 
 - `start_media` despacha el plan al runner; `Builtin` conserva el flujo P1;

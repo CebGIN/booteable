@@ -107,6 +107,34 @@ Mensaje: “Raw conserva la imagen; no se extrae ni se configura nada.”
 
 Mensaje: “Una operación incompleta no se presenta como exitosa.”
 
+### 3.8 Reproducción headless (sin USB)
+
+Esta secuencia acompaña la demo cuando no hay hardware disponible y es la que
+se usó para la evidencia de WP16:
+
+```bash
+cmake -S . -B build-wp16 -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-wp16 -j4
+ctest --test-dir build-wp16 -j4 --output-on-failure   # 46/46
+
+# Inspección y preparación sobre archivos regulares
+./build-wp16/booteable-image inspect --image build-wp16/wp12-boot.iso
+./build-wp16/booteable-image prepare --device build-wp16/demo.img \
+  --image build-wp16/wp12-boot.iso --mode iso --scheme gpt \
+  --boot uefi --fs fat32 --size-mb 64 --yes
+
+# Arranques reales: UEFI sobre GPT y BIOS sobre MBR
+bash tools/test-qemu-boot-media.sh ./build-wp16/booteable-image python3 \
+  build-wp16 uefi gpt fat32
+bash tools/test-qemu-boot-media.sh ./build-wp16/booteable-image python3 \
+  build-wp16 bios mbr fat16
+```
+
+Marcadores esperados: `BOOTEABLE-BOOT-OK` en UEFI y `BOOTEABLE-BIOS-OK` en BIOS.
+Los hashes de la fixture y de los cuatro medios están en
+[`Evidencias.md`](Evidencias.md). La demo física se ejecuta después con el
+checklist de [`Prueba-fisica.md`](Prueba-fisica.md).
+
 ## 4. Cierre
 
 Resumir:
