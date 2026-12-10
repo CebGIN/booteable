@@ -83,6 +83,25 @@ void run_image_probe_tests() {
 
     {
         IsoFixtureOptions options;
+        options.bios = false;
+        options.uefi = false;
+        options.visible_bios = false;
+        options.visible_efi = false;
+        std::string error;
+        const MemoryImage image = make_iso(options, error);
+        std::vector<MediaFile> files;
+        const ImageInfo info = probe(image, files, error);
+        CHECK(error.empty());
+        // Sin El Torito ni isolinux.bin, la configuración visible alcanza para
+        // que el planificador de BIOS instale SYSLINUX en la extracción.
+        CHECK(has_boot(info.boot, BootSupport::Bios));
+        CHECK(!has_boot(info.boot, BootSupport::Uefi));
+        CHECK_EQ(info.bios_loader_path, std::string("isolinux/isolinux.cfg"));
+        CHECK(info.warnings.empty());
+    }
+
+    {
+        IsoFixtureOptions options;
         std::string error;
         MemoryImage image = make_iso(options, error);
         put_mbr(image, 0x0C);
