@@ -262,16 +262,20 @@ PrepResult PrepRunner::run_media(
                        message);
     }
 
-    const SafetyPolicy policy;
-    const SafetyReport safety =
-        policy.evaluate_for_write(plan.config.device, source_.system_context());
-    if (safety.verdict == SafetyVerdict::Rejected) {
-        const std::string message =
-            safety.reasons.empty() ? "El destino fue rechazado."
-                                   : safety.reasons.front();
-        emit(PrepStage::Failed, 0, message);
-        return failure(PrepOutcome::InvalidTarget, PrepStage::Validating,
-                       message);
+    // Un archivo regular es un destino de prueba: no hay USB que proteger y
+    // la CLI ya resolvió su identidad sintética, igual que en `flash`.
+    if (plan.config.device.transport != DeviceTransport::Virtual) {
+        const SafetyPolicy policy;
+        const SafetyReport safety = policy.evaluate_for_write(
+            plan.config.device, source_.system_context());
+        if (safety.verdict == SafetyVerdict::Rejected) {
+            const std::string message =
+                safety.reasons.empty() ? "El destino fue rechazado."
+                                       : safety.reasons.front();
+            emit(PrepStage::Failed, 0, message);
+            return failure(PrepOutcome::InvalidTarget, PrepStage::Validating,
+                           message);
+        }
     }
 
     emit(PrepStage::Inspecting, 2, "Imagen inspeccionada y plan validado");
@@ -279,7 +283,9 @@ PrepResult PrepRunner::run_media(
     if (plan.config.mode == PrepMode::Builtin) {
         PrepConfig legacy;
         legacy.device = plan.config.device;
-        legacy.image_path = plan.config.image_path;
+        // Builtin construye su imagen desde el EFI incrustado: nunca debe
+        // escribir sobre la ruta de la imagen elegida por el usuario.
+        legacy.image_path.clear();
         legacy.volume_label = plan.config.format.volume_label;
         legacy.overwrite_confirmed = plan.config.overwrite_confirmed;
         return run(legacy, cancel, progress, wait_before_write);
@@ -334,9 +340,11 @@ PrepResult PrepRunner::run_media(
                              plan.image.kind == ImageKind::IsoHybrid;
         RawFlashCallbacks callbacks;
         callbacks.cancel = &cancel;
-        callbacks.refresh = [this](const std::string& path) {
-            return source_.refresh(path);
-        };
+        if (plan.config.device.transport != DeviceTransport::Virtual) {
+            callbacks.refresh = [this](const std::string& path) {
+                return source_.refresh(path);
+            };
+        }
         callbacks.progress = forward;
 
         MountManager mounts;
@@ -397,9 +405,11 @@ PrepResult PrepRunner::run_media(
 
     FlashCallbacks callbacks;
     callbacks.cancel = &cancel;
-    callbacks.refresh = [this](const std::string& path) {
-        return source_.refresh(path);
-    };
+    if (plan.config.device.transport != DeviceTransport::Virtual) {
+        callbacks.refresh = [this](const std::string& path) {
+            return source_.refresh(path);
+        };
+    }
     callbacks.progress = forward;
 
     MountManager mounts;

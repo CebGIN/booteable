@@ -1,8 +1,11 @@
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -11,6 +14,8 @@
 #include <vector>
 
 #include "EmbeddedBootImage.hpp"
+#include "app/MediaPlanner.hpp"
+#include "app/PrepRunner.hpp"
 #include "boot/BootProvisioner.hpp"
 #include "device/DeviceFlasher.hpp"
 #include "device/MountManager.hpp"
@@ -48,6 +53,11 @@ void print_usage() {
         "                         [--scheme gpt|mbr] [--target uefi|bios]\n"
         "                         [--fs fat32|fat16] [--label ETIQUETA]\n"
         "  booteable-image flash   --device RUTA --image RUTA [--yes]\n"
+        "  booteable-image prepare --device RUTA --image RUTA\n"
+        "                         [--mode builtin|raw|iso] [--scheme gpt|mbr]\n"
+        "                         [--boot uefi|bios] [--fs fat32|fat16]\n"
+        "                         [--label ETIQUETA] [--cluster N]\n"
+        "                         [--quick|--full] [--size-mb N] --yes\n"
         "  booteable-image --help | --version\n"
         "\n"
         "build:  construye MBR + GPT + ESP FAT32 con el BOOTX64.EFI incrustado y\n"
@@ -61,7 +71,10 @@ void print_usage() {
         "verify:  relee estructura, CRC, FAT, árbol EFI/BOOT y SHA-256 del binario.\n"
         "flash:   valida el destino, desmonta, escribe, sincroniza y relee. Sin\n"
         "        --yes pide confirmación explícita. Un archivo regular se acepta\n"
-        "        como destino de prueba, nunca un disco del sistema.\n";
+        "        como destino de prueba, nunca un disco del sistema.\n"
+        "prepare: unifica los modos Builtin/Raw/IsoExtract sobre el archivo de\n"
+        "        destino. Inspecciona, valida y planifica antes de escribir; con\n"
+        "        --yes no pide confirmación. Sin --yes no se crea la salida.\n";
 }
 
 bool parse_u64(const std::string& text, std::uint64_t& out) {
@@ -562,6 +575,18 @@ std::string stage_name(booteable::PrepStage stage) {
         return "cancelada";
     case PrepStage::Incomplete:
         return "incompleta";
+    case PrepStage::Inspecting:
+        return "inspeccionando";
+    case PrepStage::Planning:
+        return "planificando";
+    case PrepStage::Partitioning:
+        return "particionando";
+    case PrepStage::Formatting:
+        return "formateando";
+    case PrepStage::Copying:
+        return "copiando";
+    case PrepStage::ConfiguringBoot:
+        return "configurando arranque";
     default:
         return "desconocida";
     }
@@ -639,6 +664,223 @@ bool resolve_target(const std::string& path, std::uint32_t image_sector,
 
     error = path + " no es un dispositivo de bloque ni un archivo regular.";
     return false;
+}
+
+int command_prepare(const std::vector<std::string>& args) {
+    std::string device_path;
+    std::string image_path;
+    std::string mode_text = "iso";
+    std::string scheme_text = "gpt";
+    std::string target_text = "uefi";
+    std::string fs_text = "fat32";
+    std::string label = "BOOTEABLE";
+    std::uint64_t cluster = 0;
+    std::uint64_t size_mb = 64;
+    bool quick = true;
+    bool assume_yes = false;
+
+    for (std::size_t index = 0; index < args.size(); ++index) {
+        const std::string& option = args[index];
+        const bool has_value = index + 1 < args.size();
+        if (option == "--device" && has_value) {
+            device_path = args[++index];
+        } else if (option == "--image" && has_value) {
+            image_path = args[++index];
+        } else if (option == "--mode" && has_value) {
+            mode_text = args[++index];
+        } else if (option == "--scheme" && has_value) {
+            scheme_text = args[++index];
+        } else if (option == "--boot" && has_value) {
+            target_text = args[++index];
+        } else if (option == "--target" && has_value) {
+            target_text = args[++index];
+        } else if (option == "--fs" && has_value) {
+            fs_text = args[++index];
+        } else if (option == "--label" && has_value) {
+            label = args[++index];
+        } else if (option == "--cluster" && has_value) {
+            if (!parse_u64(args[++index], cluster) ||
+                cluster > 0xFFFFFFFFull) {
+                std::cerr << "--cluster debe ser un número de bytes válido.\n";
+                return 2;
+            }
+        } else if (option == "--size-mb" && has_value) {
+            if (!parse_u64(args[++index], size_mb) || size_mb == 0) {
+                std::cerr << "--size-mb debe ser un número positivo.\n";
+                return 2;
+            }
+        } else if (option == "--quick") {
+            quick = true;
+        } else if (option == "--full") {
+            quick = false;
+        } else if (option == "--yes") {
+            assume_yes = true;
+        } else {
+            std::cerr << "Opción desconocida o sin valor: " << option << "\n";
+            return 2;
+        }
+    }
+
+    if (device_path.empty() || image_path.empty()) {
+        std::cerr << "prepare requiere --device RUTA y --image RUTA.\n";
+        return 2;
+    }
+
+    booteable::MediaConfig config;
+    if (mode_text == "builtin") {
+        config.mode = booteable::PrepMode::Builtin;
+    } else if (mode_text == "raw") {
+        config.mode = booteable::PrepMode::Raw;
+    } else if (mode_text == "iso") {
+        config.mode = booteable::PrepMode::IsoExtract;
+    } else {
+        std::cerr << "--mode debe ser builtin, raw o iso.\n";
+        return 2;
+    }
+    if (scheme_text == "gpt") {
+        config.scheme = booteable::PartitionScheme::Gpt;
+    } else if (scheme_text == "mbr") {
+        config.scheme = booteable::PartitionScheme::Mbr;
+    } else {
+        std::cerr << "--scheme debe ser gpt o mbr.\n";
+        return 2;
+    }
+    if (target_text == "uefi") {
+        config.target = booteable::FirmwareTarget::Uefi;
+    } else if (target_text == "bios") {
+        config.target = booteable::FirmwareTarget::Bios;
+    } else {
+        std::cerr << "--boot debe ser uefi o bios.\n";
+        return 2;
+    }
+    if (fs_text == "fat32") {
+        config.fs = booteable::FileSystemKind::Fat32;
+    } else if (fs_text == "fat16") {
+        config.fs = booteable::FileSystemKind::Fat16;
+    } else {
+        std::cerr << "--fs debe ser fat32 o fat16.\n";
+        return 2;
+    }
+
+    // El modo integrado construye su propia imagen desde el EFI incrustado:
+    // no debe usar la ISO elegida como archivo de salida.
+    config.image_path =
+        config.mode == booteable::PrepMode::Builtin ? std::string{} : image_path;
+    config.format.volume_label = label;
+    config.format.cluster_bytes = static_cast<std::uint32_t>(cluster);
+    config.format.quick = quick;
+    config.overwrite_confirmed = assume_yes;
+
+    booteable::SysfsBlockDeviceSource source;
+    booteable::DeviceInfo device;
+    bool regular_file = false;
+    bool needs_create = false;
+    std::string error;
+    std::error_code code;
+    if (!std::filesystem::exists(device_path, code) || code) {
+        // Destino de prueba aún no creado: se planifica con la geometría que
+        // se va a generar. El archivo solo se crea si todo valida.
+        device.path = device_path;
+        device.by_id = device_path;
+        device.serial = "regular-file";
+        device.size_bytes = size_mb * kMib;
+        device.logical_sector = 512;
+        device.removable = true;
+        device.transport = booteable::DeviceTransport::Virtual;
+        regular_file = true;
+        needs_create = true;
+    } else if (!resolve_target(device_path, 512, source, device, regular_file,
+                               error)) {
+        std::cerr << error << "\n";
+        return 1;
+    }
+    config.device = device;
+
+    booteable::ImageInfo image;
+    std::vector<booteable::MediaFile> files;
+    if (config.mode != booteable::PrepMode::Builtin) {
+        booteable::FileImageSource image_source;
+        if (!image_source.open(image_path, error)) {
+            std::cerr << "No se pudo abrir la imagen: " << error << "\n";
+            return 1;
+        }
+        booteable::ImageProbe probe;
+        if (!probe.probe(image_source, image, files, error)) {
+            std::cerr << "No se pudo inspeccionar la imagen: " << error << "\n";
+            return 1;
+        }
+    }
+    image.path = image_path;
+
+    const booteable::MediaPlanResult planned =
+        booteable::make_media_plan(config, image, files);
+    if (!planned.ok) {
+        std::cerr << "No se puede preparar: " << planned.error
+                  << "\nNo se escribió nada.\n";
+        return 1;
+    }
+
+    if (!regular_file) {
+        const booteable::SafetyPolicy policy;
+        const booteable::SafetyReport report =
+            policy.evaluate_for_write(device, source.system_context());
+        print_safety(report);
+        if (report.verdict == booteable::SafetyVerdict::Rejected) {
+            std::cerr << "El destino fue rechazado; no se escribió nada.\n";
+            return 1;
+        }
+        if (::geteuid() != 0) {
+            std::cerr << "Se requieren privilegios para escribir " << device.path
+                      << ".\n";
+            return 1;
+        }
+    }
+    if (!assume_yes) {
+        std::cerr << "Falta --yes: no se creó ni escribió el destino.\n";
+        return 1;
+    }
+
+    if (needs_create) {
+        std::ofstream output(device_path,
+                             std::ios::binary | std::ios::trunc);
+        if (!output) {
+            std::cerr << "No se pudo crear el destino: " << device_path << "\n";
+            return 1;
+        }
+        output.seekp(static_cast<std::streamoff>(device.size_bytes - 1));
+        output.write("\0", 1);
+        output.close();
+        if (!output) {
+            std::cerr << "No se pudo fijar el tamaño de " << device_path << "\n";
+            return 1;
+        }
+    }
+
+    std::cout << "Preparando " << device.path << " · modo " << mode_text
+              << " · " << scheme_text << " · " << target_text << " · " << fs_text
+              << "\n";
+
+    booteable::PrepRunner runner(source);
+    std::atomic_bool cancel{false};
+    const booteable::PrepResult result = runner.run_media(
+        planned.plan, cancel,
+        [](const booteable::PrepProgress& progress) {
+            std::cerr << "  [" << progress.percent << "%] "
+                      << stage_name(progress.stage) << ": " << progress.detail
+                      << "\n";
+        });
+
+    std::cout << "\nResultado: " << outcome_name(result.outcome) << "\n"
+              << "  Etapa: " << stage_name(result.failed_stage) << "\n"
+              << "  Mensaje: " << result.message << "\n"
+              << "  Bytes escritos: " << result.bytes_written << "\n"
+              << "  Sincronizado: " << (result.synchronized ? "sí" : "no")
+              << "\n"
+              << "  Verificado: " << (result.verified ? "sí" : "no") << "\n"
+              << "  Imagen sha256: " << result.image_sha256 << "\n"
+              << "  Dispositivo sha256: " << result.device_sha256 << "\n";
+
+    return result.outcome == booteable::PrepOutcome::Verified ? 0 : 1;
 }
 
 int command_flash(const std::vector<std::string>& args) {
@@ -795,6 +1037,9 @@ int main(int argc, char** argv) {
     }
     if (args[0] == "flash") {
         return command_flash(rest);
+    }
+    if (args[0] == "prepare") {
+        return command_prepare(rest);
     }
 
     std::cerr << "Comando desconocido: " << args[0] << "\n";
