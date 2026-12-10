@@ -31,6 +31,7 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 | 2026-12-10 | `7b3dd55` | `ctest --test-dir build -j4 --output-on-failure` | 40/40 OK (WP8–WP12 integrados; incluye `boot_provisioner`, `media_cli`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 269.63 s |
 | 2026-12-10 | `b27dd75` | `ctest --test-dir build -j4 --output-on-failure` | 36/36 OK en la rama de WP14 antes de integrar WP12/WP13 (agrega `ui_flow_p2` y `ui_scene_p2`) | 64.64 s |
 | 2026-12-10 | `5eedf0c` | `ctest --test-dir build -j4 --output-on-failure` | 44/44 OK tras integrar WP12 y WP13 (incluye `ui_flow_p2`, `ui_scene_p2`, `boot_provisioner`, `raw_flasher`, `runner_media`, `media_cli`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 149.27 s |
+| 2026-12-10 | `63768ca` | `ctest --test-dir build -j4 --output-on-failure` | 46/46 OK tras integrar WP15 y corregir el soporte BIOS desde configuración visible (incluye `prepare_cli`, `prep_controller_p2`, QEMU/OVMF, los cuatro `qemu_boot_media_*`, Secure Boot y 4Kn) | 140.53 s |
 
 La corrida `ad407fd` es la integración de WP9 + WP10 + WP11. `MediaImageBuilder`
 usa el `FatBuilder`/`FatLayout` de WP10 y `MediaVerifier` de WP11; no queda una
@@ -102,10 +103,10 @@ hardware. La entrada por defecto conserva el wizard de la parte 1.
 
 | Suite | Casos | Resultado |
 |---|---|---|
-| `raw_flasher` | Copia SHA-256, cola, corrupción, cancelación, tamaño exacto y `ENODEV` | Pendiente de corrida en WSL |
-| `runner_media` | Despacho de modos, pausa sin escritura y extracción verificada | Pendiente de corrida en WSL |
-| `prep_controller_p2` | Controlador con runner inyectado: despacho, pausa, cancelación e inspección | Pendiente de corrida en WSL |
-| `prepare_cli` | Matriz, raw, rechazos, corrupción del cargador y determinismo | Pendiente de corrida en WSL |
+| `raw_flasher` | Copia SHA-256, cola, corrupción, cancelación, tamaño exacto y `ENODEV` | OK |
+| `runner_media` | Despacho de modos, pausa sin escritura y extracción verificada | OK |
+| `prep_controller_p2` | Controlador con runner inyectado: despacho, pausa, cancelación e inspección | OK |
+| `prepare_cli` | Matriz, raw, rechazos, corrupción del cargador y determinismo | OK |
 
 Comandos:
 
@@ -116,9 +117,10 @@ ctest --test-dir build -R 'raw_flasher|runner_media|prep_controller_p2|prepare_c
 ctest --test-dir build -j4 --output-on-failure
 ```
 
-Esta máquina no tiene una distribución WSL instalada; las suites se ejecutaron
-con `g++` de MSYS2 y stubs POSIX en un directorio temporal, fuera del
-repositorio. La corrida canónica se completa en WSL antes del tag `entrega-p2`.
+La integración de WP15 corrigió además `ImageProbe`: una ISO con
+`isolinux.cfg`/`syslinux.cfg` visible declara soporte BIOS aunque no copie
+`isolinux.bin`, porque la extracción instala SYSLINUX y reutiliza esa
+configuración. La suite `image_probe` cubre el caso sin El Torito ni binario.
 
 ### 2.2 Inspección de imágenes
 
