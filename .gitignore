@@ -14,6 +14,10 @@ compile_commands.json
 *.bin
 *.vhd
 
+# Los cargadores BIOS de WP12 viajan en el repositorio y se incrustan en el
+# binario; no son artefactos de build.
+!assets/syslinux/*.bin
+
 # Herramientas y cachés locales
 .cache/
 .vscode/

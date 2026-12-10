@@ -1,0 +1,152 @@
+# Pantalla 1 de 3 de la UI simple: selección de destino, imagen y opciones.
+#
+# La ruta de la imagen se escribe en un LineEdit y se inspecciona con Enter o el
+# botón [ Inspeccionar ]. Las filas de opción se navegan con ↑/↓ y se cambian con
+# ←/→ o Enter. Las combinaciones inválidas se marcan con su motivo.
+
+format = 1
+name = "BooteableMediaSelect"
+theme = "booteable.gtheme"
+
+PanelContainer "selection" {
+    visible = true
+    anchors = "full_rect"
+    style = "panel"
+    clip_children = true
+
+    VBox "selection_layout" {
+        anchors = "full_rect"
+        separation = 0
+
+        Label "selection_kicker" {
+            text = "SELECCIÓN · DISPOSITIVO, IMAGEN Y OPCIONES"
+            custom_minimum_size = [0, 1]
+            anchor_right = 1.0
+            grow_x = "both"
+            clip_children = true
+            text_color = "BRIGHT_CYAN"
+        }
+
+        SplitContainer "selection_split" {
+            anchors = "full_rect"
+            custom_minimum_size = [40, 12]
+            grow_x = "both"
+            grow_y = "both"
+            divider_width = 1
+            focus_mode = "none"
+
+            PanelContainer "selection_devices" {
+                anchors = "full_rect"
+                style = "panel"
+                clip_children = true
+
+                VBox "selection_devices_layout" {
+                    anchors = "full_rect"
+                    separation = 0
+
+                    Label "devices_count" {
+                        text = "USB detectadas: 0"
+                        custom_minimum_size = [0, 1]
+                        anchor_right = 1.0
+                        grow_x = "both"
+                        clip_children = true
+                        text_color = "BRIGHT_WHITE"
+                    }
+
+                    ListView "device_list" {
+                        anchors = "full_rect"
+                        custom_minimum_size = [12, 4]
+                        grow_x = "both"
+                        grow_y = "both"
+                    }
+                }
+            }
+
+            PanelContainer "selection_options" {
+                anchors = "full_rect"
+                style = "panel"
+                clip_children = true
+
+                VBox "selection_options_layout" {
+                    anchors = "full_rect"
+                    separation = 0
+
+                    HBox "selection_fields" {
+                        custom_minimum_size = [0, 3]
+                        anchor_right = 1.0
+                        grow_x = "both"
+                        separation = 1
+
+                        LineEdit "image_edit" {
+                            custom_minimum_size = [20, 3]
+                            anchor_right = 1.0
+                            grow_x = "both"
+                            style = "line_edit"
+                            placeholder = "/ruta/a/la/imagen.iso"
+                            max_length = 2048
+                            text_color = "BRIGHT_WHITE"
+                        }
+
+                        LineEdit "label_edit" {
+                            custom_minimum_size = [12, 3]
+                            style = "line_edit"
+                            placeholder = "ETIQUETA"
+                            max_length = 11
+                            text_color = "BRIGHT_YELLOW"
+                        }
+                    }
+
+                    ListView "option_list" {
+                        anchors = "full_rect"
+                        custom_minimum_size = [24, 5]
+                        grow_x = "both"
+                        grow_y = "both"
+                    }
+
+                    Label "selection_capacity" {
+                        text = "Capacidad: inspeccioná una imagen."
+                        custom_minimum_size = [0, 1]
+                        anchor_right = 1.0
+                        grow_x = "both"
+                        clip_children = true
+                        text_color = "BRIGHT_BLACK"
+                    }
+                }
+            }
+        }
+
+        Label "selection_warning" {
+            text = ""
+            custom_minimum_size = [0, 2]
+            anchor_right = 1.0
+            grow_x = "both"
+            clip_children = true
+            text_color = "BRIGHT_YELLOW"
+        }
+
+        HBox "selection_buttons" {
+            custom_minimum_size = [0, 3]
+            anchor_right = 1.0
+            grow_x = "both"
+            separation = 2
+
+            Button "selection_inspect" {
+                text = "[ Inspeccionar ]"
+                custom_minimum_size = [18, 3]
+                style.normal = "button.normal"
+                style.hover = "button.hover"
+                style.pressed = "button.pressed"
+                style.disabled = "button.disabled"
+            }
+
+            Button "selection_prepare" {
+                text = "[ Preparar ]"
+                custom_minimum_size = [18, 3]
+                style.normal = "button.primary.normal"
+                style.hover = "button.primary.hover"
+                style.pressed = "button.primary.pressed"
+                style.disabled = "button.primary.disabled"
+            }
+        }
+    }
+}

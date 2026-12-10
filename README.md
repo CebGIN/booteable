@@ -119,8 +119,10 @@ una USB física. La parte 2 agrega MBR, BIOS y extracción desde ISO.
 - Compilador con C++17.
 - `x86_64-w64-mingw32-gcc/g++` para construir la aplicación EFI.
 - Python 3.8 o superior, para generar el EFI incrustado en tiempo de compilación.
-- Para la parte 2, SYSLINUX (`ldlinux.bss`, `ldlinux.sys`, `mbr.bin`) si se
-  compila el arranque BIOS; en Debian/Ubuntu: `syslinux` y `syslinux-common`.
+- Para la parte 2 no hace falta instalar SYSLINUX: los binarios de
+  `assets/syslinux/` viajan en el repositorio y se incrustan al compilar. El
+  paquete `syslinux`/`syslinux-common` solo se necesita para regenerar esos
+  binarios.
 - Git, para el submódulo del motor.
 - Opcional: QEMU + OVMF para la prueba virtual.
 - Opcional: `draw.io` 24 o superior para editar/exportar el diagrama.

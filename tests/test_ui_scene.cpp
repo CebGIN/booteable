@@ -24,7 +24,7 @@ using guayaba::ProgressBar;
 void test_scenes_parse_and_validate() {
     const std::vector<booteable::ui::UiSceneSource> sources =
         booteable::ui::scene_sources();
-    CHECK_EQ(sources.size(), std::size_t{6});
+    CHECK_EQ(sources.size(), std::size_t{10});
 
     for (const booteable::ui::UiSceneSource& source : sources) {
         const guayaba::SceneParseOptions options{std::string(source.source)};
@@ -60,6 +60,7 @@ void test_theme_parses_and_builds() {
     CHECK(built.theme->has_style("button.primary.normal"));
     CHECK(built.theme->has_style("button.danger.normal"));
     CHECK(built.theme->has_style("list_view"));
+    CHECK(built.theme->has_style("line_edit"));
     CHECK(built.theme->has_style("progress_bar"));
     CHECK(built.theme->has_style("split_container.divider"));
     CHECK(built.theme->has_color("text.primary"));
@@ -69,7 +70,7 @@ void test_theme_parses_and_builds() {
 void test_bundle_builds_expected_widgets() {
     booteable::ui::UiAssetBundle bundle = booteable::ui::build_ui_assets();
     CHECK(bundle.theme != nullptr);
-    CHECK_EQ(bundle.roots.size(), std::size_t{6});
+    CHECK_EQ(bundle.roots.size(), std::size_t{10});
 
     const auto shell = booteable::ui::take_root(bundle, "shell");
     CHECK(shell != nullptr);

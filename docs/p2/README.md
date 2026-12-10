@@ -1,6 +1,6 @@
 # Parte 2 · Preparador de medios USB booteables
 
-Estado: **WP8–WP13 y WP15 implementados; WP14 y WP16 pendientes**.
+Estado: **WP8–WP15 implementados; WP16 pendiente**.
 Alcance: **FAT32 + FAT16**, sin exFAT ni perfil Windows específico.
 
 Este directorio contiene la documentación de la segunda parte de la asignatura.
@@ -23,6 +23,13 @@ modo **Integrado P1** y agrega:
 El modo Integrado P1 no es un requisito nuevo: existe para no romper la entrega
 anterior y para que las pruebas de regresión sigan cubriendo el programa de
 arranque propio.
+
+La UI simple de WP14 se abre con `./build/booteable --p2`. Usa tres pantallas
+(selección, confirmación y progreso/resultado), un `LineEdit` para la ruta de la
+imagen y filas de opción con `↑/↓` y `←/→`. El runner real de WP13 atiende
+`start_media`; la entrada por defecto conserva el wizard de la parte 1 y sus
+pruebas de regresión. Las suites `ui_flow_p2` y `ui_scene_p2` ejercitan el flujo
+con `FakePrepController` y layouts de 80×24 y 120×40.
 
 ## Recortes de alcance
 
@@ -73,7 +80,7 @@ reconocida, pero no la inspecciona ni configura su arranque.
 | MBR/GPT y constructor del medio | Implementado (WP11) |
 | Arranque UEFI y SYSLINUX BIOS | Implementado (WP12) |
 | Runner, raw y controlador | Implementado (WP13) |
-| UI simple | Pendiente (WP14) |
+| UI simple | Implementado (WP14) |
 | Pruebas, fixtures y CLI mínimo | Implementado (WP15) |
 | Integración y entrega | Pendiente (WP16) |
 

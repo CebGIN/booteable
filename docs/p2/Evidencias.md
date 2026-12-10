@@ -29,6 +29,8 @@ evidencias en `docs/p1/Evidencias.md` y queda cerrada con el tag `entrega-p1`.
 | 2026-12-10 | `ad407fd` | `ctest --test-dir build -j4 --output-on-failure` | 34/34 OK (WP9 + WP10 + WP11 integrados; incluye `inspect_cli`, `fsck_fat`, `partition_layout`, `media_builder`, QEMU/OVMF, Secure Boot y 4Kn) | 67.57 s |
 | 2026-12-10 | `7b3dd55` | `cmake --build build -j4` | OK, sin warnings | — |
 | 2026-12-10 | `7b3dd55` | `ctest --test-dir build -j4 --output-on-failure` | 40/40 OK (WP8–WP12 integrados; incluye `boot_provisioner`, `media_cli`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 269.63 s |
+| 2026-12-10 | `b27dd75` | `ctest --test-dir build -j4 --output-on-failure` | 36/36 OK en la rama de WP14 antes de integrar WP12/WP13 (agrega `ui_flow_p2` y `ui_scene_p2`) | 64.64 s |
+| 2026-12-10 | `5eedf0c` | `ctest --test-dir build -j4 --output-on-failure` | 44/44 OK tras integrar WP12 y WP13 (incluye `ui_flow_p2`, `ui_scene_p2`, `boot_provisioner`, `raw_flasher`, `runner_media`, `media_cli`, los cuatro `qemu_boot_media_*`, QEMU/OVMF, Secure Boot y 4Kn) | 149.27 s |
 
 La corrida `ad407fd` es la integración de WP9 + WP10 + WP11. `MediaImageBuilder`
 usa el `FatBuilder`/`FatLayout` de WP10 y `MediaVerifier` de WP11; no queda una
@@ -85,7 +87,18 @@ bash tools/test-qemu-boot-media.sh ./build/booteable-image python3 build \
 Los binarios de `assets/syslinux/` se incrustan con
 `tools/embed-bootloaders.py`; esta corrida no invocó el comando `syslinux`.
 
-### 2.1.3 WP13 y WP15
+### 2.1.3 WP14
+
+| Suite | Casos | Resultado |
+|---|---|---|
+| `ui_flow_p2` | Inspección y opciones dinámicas, raw, capacidad, motivos BIOS/GPT, confirmación obligatoria, pausa antes de escribir, cancelación incompleta y resultado verificado | OK |
+| `ui_scene_p2` | Escenas declarativas, widgets, layouts 80×24 y 120×40, confirmación y progreso dentro de los límites | OK |
+
+La UI simple se abre con `./build/booteable --p2`. El runner real de WP13 atiende
+`start_media`; las suites de WP14 usan `FakePrepController` para probar la UI sin
+hardware. La entrada por defecto conserva el wizard de la parte 1.
+
+### 2.1.4 WP13 y WP15
 
 | Suite | Casos | Resultado |
 |---|---|---|

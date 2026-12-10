@@ -186,14 +186,22 @@ set(UI_SCENES
     "main=${UI_ASSETS_DIR}/booteable_main.gscene"
     "steps=${UI_ASSETS_DIR}/booteable_steps.gscene"
     "confirm=${UI_ASSETS_DIR}/booteable_confirm.gscene"
-    "result=${UI_ASSETS_DIR}/booteable_result.gscene")
+    "result=${UI_ASSETS_DIR}/booteable_result.gscene"
+    "media=${UI_ASSETS_DIR}/booteable_media.gscene"
+    "media_select=${UI_ASSETS_DIR}/booteable_media_select.gscene"
+    "media_confirm=${UI_ASSETS_DIR}/booteable_media_confirm.gscene"
+    "media_progress=${UI_ASSETS_DIR}/booteable_media_progress.gscene")
 set(UI_SCENE_FILES
     "${UI_ASSETS_DIR}/booteable.gscene"
     "${UI_ASSETS_DIR}/booteable_rail.gscene"
     "${UI_ASSETS_DIR}/booteable_main.gscene"
     "${UI_ASSETS_DIR}/booteable_steps.gscene"
     "${UI_ASSETS_DIR}/booteable_confirm.gscene"
-    "${UI_ASSETS_DIR}/booteable_result.gscene")
+    "${UI_ASSETS_DIR}/booteable_result.gscene"
+    "${UI_ASSETS_DIR}/booteable_media.gscene"
+    "${UI_ASSETS_DIR}/booteable_media_select.gscene"
+    "${UI_ASSETS_DIR}/booteable_media_confirm.gscene"
+    "${UI_ASSETS_DIR}/booteable_media_progress.gscene")
 set(UI_THEME_FILE "${UI_ASSETS_DIR}/booteable.gtheme")
 set(UI_ASSETS_HPP "${GENERATED_DIR}/EmbeddedUiAssets.hpp")
 set(UI_ASSETS_CPP "${GENERATED_DIR}/EmbeddedUiAssets.cpp")
@@ -227,6 +235,10 @@ add_library(booteable_ui STATIC
     src/ui/ConfirmScene.cpp
     src/ui/StepScene.cpp
     src/ui/ResultScene.cpp
+    src/ui/MediaApp.cpp
+    src/ui/MediaSelectionScene.cpp
+    src/ui/MediaConfirmScene.cpp
+    src/ui/MediaProgressScene.cpp
     src/ui/UiAssets.cpp
     src/ui/UiFormat.cpp
     "${UI_ASSETS_CPP}")
@@ -279,6 +291,8 @@ add_executable(booteable_tests
     tests/test_prep_controller.cpp
     tests/test_ui_flow.cpp
     tests/test_ui_scene.cpp
+    tests/test_ui_flow_p2.cpp
+    tests/test_ui_scene_p2.cpp
     tests/test_partition_layout.cpp
     tests/test_media_builder.cpp
     tests/test_boot_provisioner.cpp
@@ -315,6 +329,8 @@ set(BOOTEABLE_TEST_SUITES
     prep_controller
     ui_flow
     ui_scene
+    ui_flow_p2
+    ui_scene_p2
     partition_layout
     media_builder
     boot_provisioner

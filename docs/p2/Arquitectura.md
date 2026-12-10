@@ -1,6 +1,6 @@
 # Arquitectura · Parte 2
 
-Estado: **WP8–WP13 y WP15 implementados; WP14 y WP16 pendientes**.
+Estado: **WP8–WP15 implementados; WP16 pendiente**.
 Documento relacionado: [`Requerimientos.md`](Requerimientos.md) · [`Matriz-compatibilidad.md`](Matriz-compatibilidad.md).
 
 ## 1. Principios
@@ -636,9 +636,10 @@ src/
   boot/        BootProvisioner · UefiBoot · SyslinuxBoot
   device/      RawImageFlasher + módulos P1
   app/         MediaPlanner · PrepRunner P2 · PrepController P2
-  ui/          SelectionScene · ConfirmScene · StepScene · ResultScene
+  ui/          MediaApp · MediaSelectionScene · MediaConfirmScene ·
+               MediaProgressScene + wizard histórico P1
   cli/         inspect · media · prepare + comandos P1
-assets/ui/     booteable_selection.gscene
+assets/ui/     booteable_media*.gscene (UI simple P2) + escenas del wizard P1
 tools/         embed-bootloaders.py · make-test-iso.py · run-qemu.sh
 docs/p2/       esta documentación
 ```

@@ -245,6 +245,8 @@ Implementación:
 ### WP14 · UI simple
 
 **Depende de:** WP13.
+**Estado:** implementado. La UI consume `start_media` de WP13 y los contratos de
+WP8; el flujo real ya no depende de un runner simulado.
 **Objetivo:** recorrer el flujo sin lógica de negocio.
 
 Pantallas:
@@ -273,6 +275,20 @@ Criterio de salida:
 - Las combinaciones inválidas se ven deshabilitadas con motivo.
 - No se puede preparar sin confirmación.
 - La UI sigue operativa durante el trabajo.
+
+Implementación:
+
+- `src/ui/MediaApp.{hpp,cpp}` coordina las tres pantallas y no incluye lógica de
+  dominio: pide `inspect_image`, `capabilities`, `validate_media`, `estimate` y
+  `start_media` a `IPrepController`.
+- `src/ui/MediaSelectionScene`, `MediaConfirmScene` y `MediaProgressScene`
+  resuelven y refrescan los widgets de sus escenas declarativas.
+- `assets/ui/booteable_media*.gscene` define el shell sin rail, la selección con
+  `LineEdit` para ruta y etiqueta, la confirmación ampliada y la pantalla de
+  progreso/resultado.
+- La entrada `./build/booteable --p2` abre la UI simple y usa el runner real de
+  WP13 para los tres modos.
+- Suites: `ui_flow_p2` y `ui_scene_p2`, con layouts de 80×24 y 120×40.
 
 ### WP15 · Pruebas, fixtures y CLI mínimo
 
