@@ -85,6 +85,28 @@ bash tools/test-qemu-boot-media.sh ./build/booteable-image python3 build \
 Los binarios de `assets/syslinux/` se incrustan con
 `tools/embed-bootloaders.py`; esta corrida no invocó el comando `syslinux`.
 
+### 2.1.3 WP13 y WP15
+
+| Suite | Casos | Resultado |
+|---|---|---|
+| `raw_flasher` | Copia SHA-256, cola, corrupción, cancelación, tamaño exacto y `ENODEV` | Pendiente de corrida en WSL |
+| `runner_media` | Despacho de modos, pausa sin escritura y extracción verificada | Pendiente de corrida en WSL |
+| `prep_controller_p2` | Controlador con runner inyectado: despacho, pausa, cancelación e inspección | Pendiente de corrida en WSL |
+| `prepare_cli` | Matriz, raw, rechazos, corrupción del cargador y determinismo | Pendiente de corrida en WSL |
+
+Comandos:
+
+```bash
+cmake -S . -B build && cmake --build build -j4
+ctest --test-dir build -R 'raw_flasher|runner_media|prep_controller_p2|prepare_cli' \
+  --output-on-failure
+ctest --test-dir build -j4 --output-on-failure
+```
+
+Esta máquina no tiene una distribución WSL instalada; las suites se ejecutaron
+con `g++` de MSYS2 y stubs POSIX en un directorio temporal, fuera del
+repositorio. La corrida canónica se completa en WSL antes del tag `entrega-p2`.
+
 ### 2.2 Inspección de imágenes
 
 | Imagen | Tamaño | Tipo | BIOS | UEFI | Resultado |

@@ -34,6 +34,7 @@ void run_media_builder_tests();
 void run_boot_provisioner_tests();
 void run_raw_flasher_tests();
 void run_runner_media_tests();
+void run_prep_controller_p2_tests();
 
 namespace booteable::test {
 int failures = 0;
@@ -80,6 +81,7 @@ const Suite kSuites[] = {
     {"boot_provisioner", &run_boot_provisioner_tests},
     {"raw_flasher", &run_raw_flasher_tests},
     {"runner_media", &run_runner_media_tests},
+    {"prep_controller_p2", &run_prep_controller_p2_tests},
 };
 
 void print_suites() {

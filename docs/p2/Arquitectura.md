@@ -1,6 +1,6 @@
 # Arquitectura · Parte 2
 
-Estado: **WP8–WP13 implementados; WP14–WP16 pendientes**.
+Estado: **WP8–WP13 y WP15 implementados; WP14 y WP16 pendientes**.
 Documento relacionado: [`Requerimientos.md`](Requerimientos.md) · [`Matriz-compatibilidad.md`](Matriz-compatibilidad.md).
 
 ## 1. Principios
@@ -637,7 +637,7 @@ src/
   device/      RawImageFlasher + módulos P1
   app/         MediaPlanner · PrepRunner P2 · PrepController P2
   ui/          SelectionScene · ConfirmScene · StepScene · ResultScene
-  cli/         inspect · prepare + comandos P1
+  cli/         inspect · media · prepare + comandos P1
 assets/ui/     booteable_selection.gscene
 tools/         embed-bootloaders.py · make-test-iso.py · run-qemu.sh
 docs/p2/       esta documentación

@@ -277,6 +277,8 @@ Criterio de salida:
 ### WP15 · Pruebas, fixtures y CLI mínimo
 
 **Depende de:** WP13.
+**Estado:** implementado. `prepare` ejerce los tres modos sobre un archivo
+regular; `prep_controller_p2` y `prepare_cli` cubren el flujo completo sin root.
 **Objetivo:** demostrar todo sin root ni USB.
 
 Entregables:
@@ -293,6 +295,18 @@ Criterio de salida:
 - QEMU se salta con código 77 si falta firmware.
 - Las suites QEMU se serializan con `RESOURCE_LOCK`.
 - Las fixtures son deterministas.
+
+Implementación:
+
+- `src/cli/main.cpp` agrega `prepare`: inspecciona, valida con `MediaPlanner`
+  y ejecuta `PrepRunner::run_media`. El destino ausente se crea como archivo
+  disperso solo después de validar; sin `--yes` no se crea ni se escribe.
+- `tests/test_prep_controller_p2.cpp` comprueba el controlador real con un
+  runner inyectado: despacho, pausa, cancelación e inspección.
+- `tools/test-prepare-cli.sh` y CTest `prepare_cli` comprueban la matriz, raw,
+  rechazos, corrupción del cargador y determinismo sin USB ni root.
+- `make-test-iso.py` y `run-qemu.sh --firmware` ya cubrían sus entregables y
+  se reutilizan sin cambios.
 
 ### WP16 · Integración y entrega
 

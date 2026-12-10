@@ -1,6 +1,6 @@
 # Parte 2 · Preparador de medios USB booteables
 
-Estado: **WP8–WP13 implementados; WP14–WP16 pendientes**.
+Estado: **WP8–WP13 y WP15 implementados; WP14 y WP16 pendientes**.
 Alcance: **FAT32 + FAT16**, sin exFAT ni perfil Windows específico.
 
 Este directorio contiene la documentación de la segunda parte de la asignatura.
@@ -74,7 +74,7 @@ reconocida, pero no la inspecciona ni configura su arranque.
 | Arranque UEFI y SYSLINUX BIOS | Implementado (WP12) |
 | Runner, raw y controlador | Implementado (WP13) |
 | UI simple | Pendiente (WP14) |
-| Pruebas, fixtures y CLI mínimo | Pendiente (WP15) |
+| Pruebas, fixtures y CLI mínimo | Implementado (WP15) |
 | Integración y entrega | Pendiente (WP16) |
 
 WP11 agrega `PartitionLayout`, `MbrWriter`, `GptWriter`, `MediaImageBuilder` y
@@ -95,6 +95,13 @@ implementación real de
 comparten el hilo, la pausa antes de escribir y la cancelación honesta del modo
 integrado. Las suites `raw_flasher` y `runner_media` cubren los tres despachos
 sin USB ni root.
+
+WP15 agrega el comando `prepare` de la CLI: inspecciona, valida y planifica
+antes de escribir un archivo regular de destino, sin root ni USB. Las suites
+`prep_controller_p2` y `prepare_cli` cubren hilos, pausa, cancelación, la matriz
+de combinaciones, los rechazos, la corrupción del cargador y el determinismo.
+`make-test-iso.py` y `run-qemu.sh --firmware` ya cubrían sus entregables y se
+reutilizan sin cambios.
 
 La documentación se escribió antes de implementar para fijar el alcance y evitar
 que la UI o las pruebas inventen reglas que el dominio no valida.

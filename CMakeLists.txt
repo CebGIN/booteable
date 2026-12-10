@@ -283,7 +283,8 @@ add_executable(booteable_tests
     tests/test_media_builder.cpp
     tests/test_boot_provisioner.cpp
     tests/test_raw_flasher.cpp
-    tests/test_runner_media.cpp)
+    tests/test_runner_media.cpp
+    tests/test_prep_controller_p2.cpp)
 target_include_directories(booteable_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_link_libraries(booteable_tests PRIVATE booteable_core booteable_ui)
 booteable_warnings(booteable_tests)
@@ -318,7 +319,8 @@ set(BOOTEABLE_TEST_SUITES
     media_builder
     boot_provisioner
     raw_flasher
-    runner_media)
+    runner_media
+    prep_controller_p2)
 
 foreach(suite IN LISTS BOOTEABLE_TEST_SUITES)
     add_test(NAME test_${suite} COMMAND booteable_tests ${suite})
@@ -429,6 +431,14 @@ add_test(NAME media_cli
             "${Python3_EXECUTABLE}"
             "${CMAKE_BINARY_DIR}")
 set_tests_properties(media_cli PROPERTIES TIMEOUT 120)
+
+# WP15: comando prepare sobre archivos regulares, sin root ni USB.
+add_test(NAME prepare_cli
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/test-prepare-cli.sh"
+            "$<TARGET_FILE:booteable-image>"
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_BINARY_DIR}")
+set_tests_properties(prepare_cli PROPERTIES TIMEOUT 240)
 
 # Atajo de WP5: reparte las suites entre núcleos para cumplir el presupuesto de
 # dos minutos en un equipo de cuatro núcleos.
