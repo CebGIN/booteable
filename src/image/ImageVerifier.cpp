@@ -80,7 +80,7 @@ bool name_is(const std::uint8_t* entry, const std::string& name) {
     return std::memcmp(entry, expected, sizeof(expected)) == 0;
 }
 
-struct DirectoryEntry {
+struct FatDirectoryEntry {
     std::string name;
     std::uint8_t attributes = 0;
     std::uint32_t cluster = 0;
@@ -88,7 +88,7 @@ struct DirectoryEntry {
 };
 
 bool parse_directory(const std::vector<std::uint8_t>& bytes,
-                     std::vector<DirectoryEntry>& entries,
+                     std::vector<FatDirectoryEntry>& entries,
                      std::string& why) {
     for (std::size_t offset = 0; offset + 32 <= bytes.size(); offset += 32) {
         const std::uint8_t* entry = bytes.data() + offset;
@@ -123,7 +123,7 @@ bool parse_directory(const std::vector<std::uint8_t>& bytes,
             return false;
         }
 
-        DirectoryEntry parsed;
+        FatDirectoryEntry parsed;
         parsed.name = fat_name(entry);
         parsed.attributes = attributes;
         parsed.cluster =
@@ -578,7 +578,7 @@ bool ImageVerifier::verify(const std::filesystem::path& image,
 
     const auto read_directory = [&](std::uint32_t start,
                                     std::vector<std::uint8_t>& bytes,
-                                    std::vector<DirectoryEntry>& parsed,
+                                    std::vector<FatDirectoryEntry>& parsed,
                                     const std::string& region,
                                     std::string& why) {
         std::vector<std::uint32_t> chain;
@@ -608,7 +608,7 @@ bool ImageVerifier::verify(const std::filesystem::path& image,
     };
 
     std::vector<std::uint8_t> root_bytes;
-    std::vector<DirectoryEntry> root_entries;
+    std::vector<FatDirectoryEntry> root_entries;
     std::string why;
     if (!read_directory(kRootCluster, root_bytes, root_entries,
                         "Directorio raíz", why)) {
@@ -629,7 +629,7 @@ bool ImageVerifier::verify(const std::filesystem::path& image,
     }
 
     std::vector<std::uint8_t> efi_bytes;
-    std::vector<DirectoryEntry> efi_entries;
+    std::vector<FatDirectoryEntry> efi_entries;
     if (!read_directory(3, efi_bytes, efi_entries, "Directorio EFI", why)) {
         return false;
     }
@@ -648,7 +648,7 @@ bool ImageVerifier::verify(const std::filesystem::path& image,
     }
 
     std::vector<std::uint8_t> boot_bytes;
-    std::vector<DirectoryEntry> boot_entries;
+    std::vector<FatDirectoryEntry> boot_entries;
     if (!read_directory(4, boot_bytes, boot_entries, "Directorio BOOT", why)) {
         return false;
     }

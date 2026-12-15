@@ -51,7 +51,7 @@ struct UiState {
 
     La UI no incluye device/, image/ ni core/: todo pasa por IPrepController.
 */
-class AppScene {
+class AppScene : public IRailHost {
 public:
     explicit AppScene(IPrepController& controller);
 

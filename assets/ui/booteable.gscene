@@ -2,7 +2,9 @@
 #
 # Un .gscene tiene exactamente un nodo raíz y el formato no admite include ni
 # composición declarativa. El resto de las pantallas vive en archivos separados
-# y AppScene las injerta bajo "rail_slot" y "stage_slot" con un tema compartido.
+# y el coordinador las injerta bajo "rail_slot" y "stage_slot" con un tema
+# compartido. Lo usan el flujo unificado (MediaApp) y el wizard histórico
+# (AppScene), que conserva sus suites como regresión.
 
 format = 1
 name = "BooteableShell"
@@ -37,7 +39,7 @@ PanelContainer "content" {
             grow_y = "both"
 
             Label "app_title" {
-                text = "booteable | Preparador UEFI"
+                text = "booteable | Preparador de medios"
                 custom_minimum_size = [0, 1]
                 anchor_right = 1.0
                 grow_x = "both"

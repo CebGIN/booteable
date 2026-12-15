@@ -35,8 +35,8 @@ Las pruebas nuevas no dependen de ISOs descargadas. Las fixtures se generan en
 | `capacity` | unitaria | Espacio, overhead y archivos demasiado grandes |
 | `prep_controller_p2` | integración | Hilos, pausa, cancelación y modos |
 | `prepare_cli` | integración | Matriz y rechazos del CLI `prepare` sin root ni USB |
-| `ui_flow_p2` | unitaria | Pantallas, opciones dinámicas, confirmación y etiquetas de las etapas P2 |
-| `ui_scene_p2` | unitaria | Layouts 80×24 y 120×40 |
+| `ui_flow_p2` | unitaria | Flujo unificado: imagen integrada como primera fuente, navegador, autodetección, rail, exportación y confirmación |
+| `ui_scene_p2` | unitaria | Layouts 80×24 y 120×40 con rail plegado y desplegado |
 | `media_cli` | integración | Rechazos de `media` y extracción UEFI real |
 
 Implementadas en WP10: `file_tree`, `fat16` y `fat32_generic`. La suite
@@ -137,7 +137,10 @@ válidas y el determinismo.
 
 ### 2.5 Cobertura de WP16
 
-`ui_flow_p2` comprueba el formateador que alimenta la pantalla de progreso:
+`ui_flow_p2` comprueba además que la imagen integrada es la primera fuente, que
+el navegador entra y sube de carpeta, que una ISO autodetecta *Extraer ISO*, que
+una imagen completa usa *Copiar en bruto* y que el rail solo exporta la imagen
+integrada. También valida el formateador que alimenta la pantalla de progreso:
 
 - las seis etapas nuevas de WP13 (`Inspecting`, `Planning`, `Partitioning`,
   `Formatting`, `Copying` y `ConfiguringBoot`) tienen etiqueta propia y no caen

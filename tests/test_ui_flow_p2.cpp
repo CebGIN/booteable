@@ -77,8 +77,12 @@ void use_iso(MediaApp& app, FakePrepController& controller,
 }
 
 void select_extract(MediaApp& app) {
-    app.select_option(0);
-    app.change_option(1);
+    // La autodetección ya elige Extraer ISO para una ISO; solo se cambia la
+    // fila cuando el usuario había forzado la copia en bruto.
+    if (app.state().mode != PrepMode::IsoExtract) {
+        app.select_option(0);
+        app.change_option(1);
+    }
     CHECK_EQ(app.state().mode, PrepMode::IsoExtract);
 }
 
@@ -98,6 +102,9 @@ void test_selection_layouts() {
     CHECK(app.state().screen == MediaScreen::Selection);
     CHECK_EQ(app.device_list()->item_count(), std::size_t{4});
     CHECK_EQ(app.option_list()->item_count(), std::size_t{6});
+    CHECK(app.source_list().is_valid());
+    CHECK(app.source_list()->item_count() >= std::size_t{2});
+    CHECK(app.rail().is_valid());
     CHECK(app.image_edit().is_valid());
     CHECK(app.label_edit().is_valid());
     CHECK(app.split()->get_orientation() ==
@@ -108,7 +115,21 @@ void test_selection_layouts() {
     CHECK(app.prepare_button()->get_rect().right() <= 80);
     CHECK(app.prepare_button()->get_rect().bottom() <= 24);
     CHECK(app.image_edit()->get_rect().right() <= 80);
+    CHECK(app.image_edit()->get_rect().bottom() <= 24);
+    CHECK(app.source_list()->get_rect().right() <= 80);
+    CHECK(app.source_list()->get_rect().bottom() <= 24);
     CHECK(app.option_list()->get_rect().right() <= 80);
+    CHECK(app.option_list()->get_rect().bottom() <= 24);
+    CHECK(app.selection_warning()->get_rect().bottom() <= 24);
+
+    app.toggle_rail();
+    CHECK(app.state().rail_expanded);
+    CHECK_EQ(app.rail_slot()->get_custom_minimum_size().x, 18);
+    root->update_layout(Rect::from_size(Vec2{80, 24}));
+    CHECK(app.selection_panel()->get_rect().right() <= 80);
+    CHECK(app.prepare_button()->get_rect().bottom() <= 24);
+    app.toggle_rail();
+    CHECK_EQ(app.rail_slot()->get_custom_minimum_size().x, 5);
 
     guayaba::ConsoleRenderer renderer(Vec2{80, 24}, nullptr);
     root->draw(renderer, Rect::from_size(Vec2{80, 24}));
@@ -245,8 +266,11 @@ void test_validation_updates_when_device_changes() {
     CHECK_EQ(app.state().device_index, std::size_t{1});
     CHECK(!app.state().validation.ok());
     CHECK(app.prepare_button()->is_disabled());
-    CHECK(app.selection_warning()->get_text().find("imagen mide") !=
-          std::string::npos);
+    // La ISO se extrae: el motivo de capacidad es el del volumen planificado,
+    // no el tamaño bruto de la imagen.
+    const std::string warning = app.selection_warning()->get_text();
+    CHECK(warning.find("Se necesitan") != std::string::npos ||
+          warning.find("imagen mide") != std::string::npos);
 
     app.select_device(0);
     CHECK(app.state().validation.ok());
@@ -419,6 +443,167 @@ void test_keyboard_navigation_and_focus() {
     CHECK(app.state().screen == MediaScreen::Selection);
 }
 
+void test_builtin_is_first_source_and_prepares() {
+    FakePrepController controller;
+    controller.set_manual_steps(true);
+    controller.set_wait_before_write(true);
+    MediaApp app(controller);
+    auto root = layout(app, 80, 24);
+    CHECK(root != nullptr);
+
+    CHECK(app.source_list().is_valid());
+    CHECK(app.source_list()->item_count() >= std::size_t{2});
+    CHECK(app.source_list()->get_items()[0].find("integrada") !=
+          std::string::npos);
+    CHECK(app.source_list()->selected() == 0);
+    CHECK(app.state().source == booteable::ui::MediaSourceKind::Builtin);
+    CHECK_EQ(app.state().mode, PrepMode::Builtin);
+    CHECK(app.option_list()->get_items()[0].find("Integrada") !=
+          std::string::npos ||
+          app.option_list()->get_items()[0].find("integrada") !=
+              std::string::npos);
+    CHECK(!app.prepare_button()->is_disabled());
+
+    app.request_prepare();
+    CHECK(app.state().screen == MediaScreen::Confirm);
+    CHECK(app.confirm_image()->get_text().find("integrada") !=
+          std::string::npos);
+    CHECK(app.confirm_config()->get_text().find("Integrado P1") !=
+          std::string::npos);
+
+    app.set_confirmed(true);
+    app.accept_confirmation();
+    CHECK(app.state().screen == MediaScreen::Progress);
+    CHECK(app.state().progress.waiting);
+
+    app.advance();
+    for (int step = 0; step < 6; ++step) {
+        controller.advance();
+        app.tick();
+    }
+    CHECK(app.result_ready());
+    CHECK(app.state().result.outcome == PrepOutcome::Verified);
+    CHECK_EQ(app.progress_title()->get_text(), std::string("VERIFICADO"));
+}
+
+void test_source_navigation_and_autodetect() {
+    FakePrepController controller;
+    booteable::DirectoryEntry isos;
+    isos.name = "isos";
+    isos.path = "/media/usb/isos";
+    isos.is_directory = true;
+    booteable::DirectoryEntry linux;
+    linux.name = "linux.iso";
+    linux.path = "/media/usb/linux.iso";
+    linux.size_bytes = 800ull * kMib;
+    controller.set_directory_entries("/media/usb", {isos, linux});
+
+    booteable::DirectoryEntry deep;
+    deep.name = "deep.iso";
+    deep.path = "/media/usb/isos/deep.iso";
+    deep.size_bytes = 100ull * kMib;
+    controller.set_directory_entries("/media/usb/isos", {deep});
+    controller.set_default_image_directory("/media/usb");
+    controller.set_image_info(
+        make_iso("/media/usb/linux.iso", true, true));
+
+    MediaApp app(controller);
+    auto root = layout(app, 80, 24);
+    CHECK(root != nullptr);
+    CHECK_EQ(app.state().source_directory, std::string("/media/usb"));
+    CHECK_EQ(app.source_list()->item_count(), std::size_t{4});
+    CHECK(app.source_list()->selected() == 0);
+
+    // Fila 0 = integrada, fila 1 = "..", fila 2 = isos, fila 3 = linux.iso.
+    app.select_source(3);
+    app.activate_source();
+    CHECK(app.state().source == booteable::ui::MediaSourceKind::File);
+    CHECK(app.state().image_inspected);
+    CHECK_EQ(app.state().mode, PrepMode::IsoExtract);
+
+    app.select_source(2);
+    app.activate_source();
+    CHECK_EQ(app.state().source_directory, std::string("/media/usb/isos"));
+    CHECK_EQ(app.source_list()->item_count(), std::size_t{3});
+
+    app.navigate_up();
+    CHECK_EQ(app.state().source_directory, std::string("/media/usb"));
+
+    app.submit_path("/media/usb/isos");
+    CHECK_EQ(app.state().source_directory, std::string("/media/usb/isos"));
+
+    app.submit_path("/media/usb/linux.iso");
+    CHECK(app.state().source == booteable::ui::MediaSourceKind::File);
+    CHECK(app.state().image_inspected);
+}
+
+void test_default_selection_skips_rejected_devices() {
+    booteable::DeviceInfo internal;
+    internal.path = "/dev/nvme0n1";
+    internal.by_id = "/dev/disk/by-id/nvme-Test_0001";
+    internal.model = "Test SSD";
+    internal.serial = "NVME0001";
+    internal.size_bytes = 256ull * 1024ull * kMib;
+    internal.transport = booteable::DeviceTransport::Nvme;
+
+    booteable::DeviceInfo usb;
+    usb.path = "/dev/sda";
+    usb.by_id = "/dev/disk/by-id/usb-Test_0002";
+    usb.model = "Test USB";
+    usb.serial = "USB0002";
+    usb.size_bytes = 16ull * 1024ull * kMib;
+    usb.removable = true;
+    usb.transport = booteable::DeviceTransport::Usb;
+
+    FakePrepController controller({internal, usb});
+    MediaApp app(controller);
+    auto root = layout(app, 80, 24);
+    CHECK(root != nullptr);
+
+    // El disco interno queda primero en sysfs, pero la UI arranca en la USB.
+    CHECK_EQ(app.state().device_index, std::size_t{1});
+    CHECK(app.state().safety.verdict != SafetyVerdict::Rejected);
+    CHECK(app.prepare_button()->get_text().find("/dev/sda") !=
+          std::string::npos);
+    app.tick();
+    CHECK_EQ(app.device_list()->selected(), 1);
+    CHECK_EQ(app.device_list()->scroll(), 1);
+}
+
+void test_rail_toggles_and_exports_only_builtin() {
+    FakePrepController controller;
+    MediaApp app(controller);
+    auto root = layout(app, 80, 24);
+    CHECK(root != nullptr);
+
+    CHECK(!app.state().rail_expanded);
+    app.handle_key(Key::F9);
+    CHECK(app.state().rail_expanded);
+    app.handle_key(Key::F9);
+    CHECK(!app.state().rail_expanded);
+
+    app.handle_key(Key::F8);
+    CHECK(app.state().export_page);
+    app.request_export_standard();
+    CHECK(controller.has_export());
+    CHECK(controller.last_export_geometry() == booteable::ExportGeometry::Standard);
+    CHECK(!app.state().export_page);
+    CHECK(app.state().status.find("exportada") != std::string::npos);
+
+    app.open_export_page();
+    app.request_export_selected();
+    CHECK(controller.last_export_geometry() ==
+          booteable::ExportGeometry::Selected);
+    CHECK(!app.state().export_page);
+
+    controller.set_image_info(make_iso("/tmp/linux.iso", true, true));
+    app.set_image_path("/tmp/linux.iso");
+    app.inspect_image();
+    app.handle_key(Key::F8);
+    CHECK(!app.state().export_page);
+    CHECK(app.state().status.find("solo aplica") != std::string::npos);
+}
+
 // WP16: el formateador de la UI debe reconocer las seis etapas nuevas de WP13.
 // Sin este mapeo la pantalla de progreso mostraba "Desconocido" o se quedaba
 // en el paso equivocado del wizard al extraer una ISO.
@@ -475,5 +660,9 @@ void run_ui_flow_p2_tests() {
     test_layouts_after_confirm_and_result();
     test_options_change_confirmation();
     test_keyboard_navigation_and_focus();
+    test_builtin_is_first_source_and_prepares();
+    test_source_navigation_and_autodetect();
+    test_default_selection_skips_rejected_devices();
+    test_rail_toggles_and_exports_only_builtin();
     test_p2_stage_labels_and_wizard_mapping();
 }

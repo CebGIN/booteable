@@ -596,17 +596,27 @@ Tres pantallas:
 1 Selección → 2 Confirmación → 3 Progreso/Resultado
 ```
 
-- **Selección**: lista de USB, ruta de imagen, modo, esquema, destino, FS,
-  etiqueta, clúster y rápido/completo. Las filas incompatibles se muestran
-  deshabilitadas con el motivo.
+- **Selección**: lista de USB, navegador de fuentes (carpetas + `.iso`/`.img`),
+  ruta manual, modo, esquema, destino, FS, etiqueta, clúster y
+  rápido/completo. La primera fila de la fuente es la **imagen integrada
+  BOOTEABLE**; las opciones incompatibles se muestran deshabilitadas con su
+  motivo.
 - **Confirmación**: resumen completo, capacidad y advertencia.
 - **Progreso/Resultado**: etapas reales, progreso, cancelación y resultado.
 
-No hay navegador de archivos ni wizard de seis pasos. La ruta de la imagen se
-escribe en un `LineEdit` y se valida con `inspect`. Las opciones se implementan
-como filas navegables con `↑/↓` y `←/→`, usando `ListView`, `Label` y `Button`
-existentes. La estructura vive en `assets/ui/*.gscene`; el comportamiento sigue
-en C++.
+La entrada es una sola TUI: `MediaApp` compone el shell y el rail de la parte 1
+con las tres pantallas de la parte 2. El navegador usa el contrato
+`browse_images` del controlador; la UI no recorre el sistema de archivos. Al
+elegir una ISO se autodetecta *Extraer ISO*; una imagen GPT/MBR usa *Copiar en
+bruto*. Las opciones se implementan como filas navegables con `↑/↓` y `←/→`,
+usando `ListView`, `Label` y `Button` existentes. La estructura vive en
+`assets/ui/*.gscene`; el comportamiento sigue en C++.
+
+El wizard de seis pasos de la parte 1 conserva su implementación
+(`AppScene`, `MainScene`, `StepScene`, `ResultScene`, `ConfirmScene`) y sus
+suites `ui_flow`/`ui_scene` como regresión, pero ya no es la entrada. El rail se
+comparte mediante `IRailHost`; la exportación `F8` solo está habilitada cuando
+la fuente es la imagen integrada.
 
 ## 13. Errores
 
@@ -637,9 +647,10 @@ src/
   device/      RawImageFlasher + módulos P1
   app/         MediaPlanner · PrepRunner P2 · PrepController P2
   ui/          MediaApp · MediaSelectionScene · MediaConfirmScene ·
-               MediaProgressScene + wizard histórico P1
+               MediaProgressScene · RailScene + wizard histórico P1
   cli/         inspect · media · prepare + comandos P1
-assets/ui/     booteable_media*.gscene (UI simple P2) + escenas del wizard P1
+assets/ui/     booteable_media_*.gscene (pantallas P2) · booteable.gscene
+               (shell) · booteable_rail.gscene · escenas del wizard P1
 tools/         embed-bootloaders.py · make-test-iso.py · run-qemu.sh
 docs/p2/       esta documentación
 ```

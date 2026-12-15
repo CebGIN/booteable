@@ -218,6 +218,21 @@ void run_capacity_tests() {
     }
 
     {
+        // La imagen integrada siempre está disponible y sus opciones son fijas.
+        const MediaConfig config = make_media(PrepMode::Builtin);
+        const booteable::CapabilityReport caps =
+            booteable::capabilities(ImageInfo{}, config);
+        CHECK(caps.builtin);
+        CHECK_EQ(caps.schemes.size(), std::size_t{1});
+        CHECK(caps.schemes.front() == PartitionScheme::Gpt);
+        CHECK_EQ(caps.targets.size(), std::size_t{1});
+        CHECK(caps.targets.front() == FirmwareTarget::Uefi);
+        CHECK_EQ(caps.filesystems.size(), std::size_t{1});
+        CHECK(caps.filesystems.front() == FileSystemKind::Fat32);
+        CHECK(caps.reasons.empty());
+    }
+
+    {
         // El builtin ignora la ISO elegida: ni la agranda ni la achica.
         const MediaConfig config = make_media(
             PrepMode::Builtin, FileSystemKind::Fat32, 128ull * kMib);

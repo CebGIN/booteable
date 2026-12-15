@@ -57,8 +57,9 @@ bool has_scene(const std::vector<booteable::ui::UiSceneSource>& sources,
 void test_scenes_parse_and_theme_has_line_edit() {
     const std::vector<booteable::ui::UiSceneSource> sources =
         booteable::ui::scene_sources();
-    CHECK_EQ(sources.size(), std::size_t{10});
-    CHECK(has_scene(sources, "media"));
+    CHECK_EQ(sources.size(), std::size_t{9});
+    CHECK(has_scene(sources, "shell"));
+    CHECK(has_scene(sources, "rail"));
     CHECK(has_scene(sources, "media_select"));
     CHECK(has_scene(sources, "media_confirm"));
     CHECK(has_scene(sources, "media_progress"));
@@ -86,18 +87,23 @@ void test_scenes_parse_and_theme_has_line_edit() {
 
 void test_bundle_widgets() {
     booteable::ui::UiAssetBundle bundle = booteable::ui::build_ui_assets();
-    CHECK_EQ(bundle.roots.size(), std::size_t{10});
+    CHECK_EQ(bundle.roots.size(), std::size_t{9});
 
-    const auto media = booteable::ui::take_root(bundle, "media");
-    CHECK(media != nullptr);
-    CHECK(media->get_node<Control>("media_shell/media_stage").is_valid());
-    CHECK(media->get_node<Label>("media_shell/media_status").is_valid());
+    const auto shell = booteable::ui::take_root(bundle, "shell");
+    CHECK(shell != nullptr);
+    CHECK(shell->get_node<Control>("app_frame/rail_slot").is_valid());
+    CHECK(shell->get_node<Control>("app_frame/shell/stage_slot").is_valid());
+    CHECK(shell->get_node<Label>("app_frame/shell/status").is_valid());
 
     const auto select = booteable::ui::take_root(bundle, "media_select");
     CHECK(select != nullptr);
     CHECK(select->get_node<ListView>(
                        "selection_layout/selection_split/selection_devices/"
                        "selection_devices_layout/device_list")
+              .is_valid());
+    CHECK(select->get_node<ListView>(
+                       "selection_layout/selection_split/selection_options/"
+                       "selection_options_layout/source_list")
               .is_valid());
     CHECK(select->get_node<LineEdit>(
                        "selection_layout/selection_split/selection_options/"
@@ -152,6 +158,9 @@ void check_layout(MediaApp& app, int width, int height,
     CHECK(app.selection_panel()->get_rect().right() <= width);
     CHECK(app.selection_panel()->get_rect().bottom() <= height);
     CHECK(app.device_list()->get_rect().right() <= width);
+    CHECK(app.source_list()->get_rect().right() <= width);
+    CHECK(app.rail()->is_visible());
+    CHECK_EQ(app.rail_slot()->get_custom_minimum_size().x, 5);
     CHECK(app.image_edit()->get_rect().right() <= width);
     CHECK(app.label_edit()->get_rect().right() <= width);
     CHECK(app.option_list()->get_rect().right() <= width);

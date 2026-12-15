@@ -231,6 +231,15 @@ struct ImageInfo {
     std::vector<std::string> warnings;
 };
 
+// Entrada de un directorio de imágenes para el navegador de la UI. El contrato
+// la entrega ya filtrada y ordenada; la UI solo pinta y navega.
+struct DirectoryEntry {
+    std::string name;          // nombre visible, sin el prefijo del directorio
+    std::string path;          // ruta completa
+    bool is_directory = false;
+    std::uint64_t size_bytes = 0;
+};
+
 struct CapacityEstimate {
     std::uint64_t payload_bytes = 0;
     std::uint64_t overhead_bytes = 0;
@@ -284,6 +293,7 @@ struct MediaPlan {
 // Respuesta de `capabilities`: la UI solo ofrece lo que aparece en estas listas.
 // Los motivos explican por qué una opción esperada no está disponible.
 struct CapabilityReport {
+    bool builtin = false;
     bool raw = false;
     bool iso_extract = false;
     std::vector<PartitionScheme> schemes;

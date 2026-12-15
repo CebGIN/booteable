@@ -53,9 +53,10 @@ bool ElTorito::parse(const ImageSource& source, std::uint64_t catalog_lba,
         return false;
     }
 
+    // Estructura de la entrada de validación: ID 0x01, plataforma, reservado,
+    // cadena de 24 bytes, checksum en 28-29 y la firma 0x55/0xAA en 30-31.
     const std::uint8_t* validation = catalog.data();
-    if (validation[0] != 1 || validation[28] != 0x55 ||
-        validation[29] != 0xAA || validation[30] != 0x55 ||
+    if (validation[0] != 1 || validation[30] != 0x55 ||
         validation[31] != 0xAA) {
         error = "La entrada de validación El Torito no es válida.";
         return false;

@@ -758,24 +758,29 @@ bool MediaVerifier::verify(const std::filesystem::path& image,
 
     std::vector<std::uint8_t> used(static_cast<std::size_t>(last_cluster) + 1,
                                    0);
+    // Regiones de datos reales (archivos y directorios). El manifiesto no debe
+    // cubrir el espacio libre del volumen: en una USB de 57 GB eso obligaba a
+    // leer, hashear y escribir decenas de GB de ceros.
+    std::vector<ImageRegion> data_regions;
 
     const auto walk_chain = [&](std::uint32_t start,
                                 std::vector<std::uint32_t>& chain,
                                 std::string& why) {
         chain.clear();
-        std::vector<std::uint8_t> local(
-            static_cast<std::size_t>(last_cluster) + 1, 0);
+        // Un set por cadena, no un vector del tamaño del volumen: con 57 GB
+        // y 512 B por clúster, el vector de 113 MB por archivo era el cuello
+        // de botella de la verificación.
+        std::set<std::uint32_t> local;
         std::uint32_t current = start;
         while (true) {
             if (current < 2 || current > last_cluster) {
                 why = "la cadena apunta a un clúster fuera de rango";
                 return false;
             }
-            if (local[current] != 0) {
+            if (!local.insert(current).second) {
                 why = "la cadena de clústeres tiene un ciclo";
                 return false;
             }
-            local[current] = 1;
             chain.push_back(current);
 
             const std::uint32_t next = fat_value(current);
@@ -798,13 +803,32 @@ bool MediaVerifier::verify(const std::filesystem::path& image,
 
     const auto mark_chain = [&](const std::vector<std::uint32_t>& chain,
                                 std::string& why) {
+        std::uint32_t run_start = 0;
+        std::uint32_t run_count = 0;
+        const auto flush = [&] {
+            if (run_count != 0) {
+                data_regions.push_back(ImageRegion{
+                    cluster_offset(run_start),
+                    static_cast<std::uint64_t>(run_count) * cluster_bytes,
+                    {}});
+                run_count = 0;
+            }
+        };
         for (std::uint32_t cluster : chain) {
             if (cluster > last_cluster || used[cluster] != 0) {
                 why = "dos archivos o directorios comparten un clúster";
                 return false;
             }
             used[cluster] = 1;
+            if (run_count != 0 && cluster == run_start + run_count) {
+                ++run_count;
+            } else {
+                flush();
+                run_start = cluster;
+                run_count = 1;
+            }
         }
+        flush();
         return true;
     };
 
@@ -1036,23 +1060,40 @@ bool MediaVerifier::verify(const std::filesystem::path& image,
 
             Sha256 hash;
             std::uint64_t remaining = entry.size;
-            std::vector<std::uint8_t> cluster_data(
-                static_cast<std::size_t>(cluster_bytes), 0);
-            for (std::uint32_t cluster : chain) {
-                if (!read_cluster(cluster, cluster_data, why)) {
+            std::vector<std::uint8_t> run_data;
+            std::size_t position = 0;
+            // La FAT recién construida asigna clústeres contiguos: se leen
+            // tramos de hasta 4 MiB en lugar de un pread de 512 B por clúster
+            // (con 57 GB y clústeres de 512 B eran millones de syscalls).
+            constexpr std::size_t kVerifyChunkBytes = 4ull * 1024ull * 1024ull;
+            const std::size_t max_clusters = static_cast<std::size_t>(
+                std::max<std::uint64_t>(1, kVerifyChunkBytes / cluster_bytes));
+            while (position < chain.size()) {
+                std::size_t end = position + 1;
+                while (end < chain.size() &&
+                       chain[end] == chain[end - 1] + 1 &&
+                       end - position < max_clusters) {
+                    ++end;
+                }
+                const std::uint64_t run_bytes =
+                    static_cast<std::uint64_t>(end - position) * cluster_bytes;
+                run_data.resize(static_cast<std::size_t>(run_bytes));
+                if (!read_bytes(file, cluster_offset(chain[position]),
+                                run_data.data(), run_data.size(), why, "FAT")) {
                     return false;
                 }
                 const std::size_t take = static_cast<std::size_t>(
-                    std::min<std::uint64_t>(remaining, cluster_bytes));
-                hash.update(cluster_data.data(), take);
-                if (take < cluster_data.size() &&
-                    !all_zero(cluster_data.data() + take,
-                              cluster_data.size() - take)) {
+                    std::min<std::uint64_t>(remaining, run_bytes));
+                hash.update(run_data.data(), take);
+                if (take < run_data.size() &&
+                    !all_zero(run_data.data() + take,
+                              run_data.size() - take)) {
                     why = "el relleno del último clúster de '" + entry.path +
                           "' no está en cero";
                     return false;
                 }
                 remaining -= take;
+                position = end;
             }
             if (remaining != 0) {
                 why = "no se pudo leer completo '" + entry.path + "'";
@@ -1100,47 +1141,64 @@ bool MediaVerifier::verify(const std::filesystem::path& image,
     }
 
     out.disk_bytes = file_bytes;
+    std::vector<ImageRegion> regions;
+    regions.push_back(ImageRegion{0, sector_size, {}});
     if (scheme == PartitionScheme::Gpt) {
         const std::uint64_t primary_bytes =
             (1 + entry_sectors) * sector_size;
-        const std::uint64_t backup_bytes = primary_bytes;
-        const struct {
-            std::uint64_t offset;
-            std::uint64_t length;
-        } regions[] = {
-            {0, sector_size},
-            {sector_size, primary_bytes},
-            {partition_offset, partition_sector_count * sector_size},
-            {backup_entries_lba * sector_size, backup_bytes},
-        };
-        for (const auto& region : regions) {
-            ImageRegion item;
-            item.offset = region.offset;
-            item.length = region.length;
-            item.sha256 = hash_region(file, region.offset, region.length, error);
-            if (item.sha256.empty()) {
-                return false;
-            }
-            out.regions.push_back(item);
+        regions.push_back(
+            ImageRegion{sector_size, primary_bytes, {}});
+        regions.push_back(ImageRegion{backup_entries_lba * sector_size,
+                                      primary_bytes, {}});
+    }
+
+    // Metadatos del volumen: BPB/FSInfo, las dos FAT y, en FAT16, la raíz fija.
+    regions.push_back(ImageRegion{
+        partition_offset,
+        static_cast<std::uint64_t>(bpb.reserved_sectors) * sector_size, {}});
+    const std::uint64_t fat1_offset =
+        partition_offset +
+        static_cast<std::uint64_t>(bpb.reserved_sectors) * sector_size;
+    const std::uint64_t fat2_offset =
+        fat1_offset + fat_bytes;
+    regions.push_back(ImageRegion{fat1_offset, fat_bytes, {}});
+    regions.push_back(ImageRegion{fat2_offset, fat_bytes, {}});
+    if (bpb.fs == FileSystemKind::Fat16) {
+        const std::uint64_t root_offset =
+            fat2_offset + fat_bytes;
+        regions.push_back(ImageRegion{
+            root_offset,
+            static_cast<std::uint64_t>(bpb.root_dir_sectors) * sector_size,
+            {}});
+    }
+    regions.insert(regions.end(), data_regions.begin(), data_regions.end());
+
+    std::sort(regions.begin(), regions.end(),
+              [](const ImageRegion& left, const ImageRegion& right) {
+                  return left.offset < right.offset;
+              });
+    std::vector<ImageRegion> merged;
+    for (const ImageRegion& region : regions) {
+        if (region.length == 0) {
+            continue;
         }
-    } else {
-        const struct {
-            std::uint64_t offset;
-            std::uint64_t length;
-        } regions[] = {
-            {0, sector_size},
-            {partition_offset, partition_sector_count * sector_size},
-        };
-        for (const auto& region : regions) {
-            ImageRegion item;
-            item.offset = region.offset;
-            item.length = region.length;
-            item.sha256 = hash_region(file, region.offset, region.length, error);
-            if (item.sha256.empty()) {
-                return false;
-            }
-            out.regions.push_back(item);
+        if (!merged.empty() &&
+            region.offset <= merged.back().offset + merged.back().length) {
+            const std::uint64_t end =
+                std::max(merged.back().offset + merged.back().length,
+                         region.offset + region.length);
+            merged.back().length = end - merged.back().offset;
+            continue;
         }
+        merged.push_back(region);
+    }
+
+    for (ImageRegion& item : merged) {
+        item.sha256 = hash_region(file, item.offset, item.length, error);
+        if (item.sha256.empty()) {
+            return false;
+        }
+        out.regions.push_back(item);
     }
     out.manifest_sha256 = canonical_manifest_hash(out);
     return true;

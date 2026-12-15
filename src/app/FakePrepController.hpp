@@ -1,6 +1,8 @@
 #ifndef BOOTEABLE_APP_FAKEPREPCONTROLLER_HPP
 #define BOOTEABLE_APP_FAKEPREPCONTROLLER_HPP
 
+#include <map>
+#include <string>
 #include <vector>
 
 #include "app/IPrepController.hpp"
@@ -34,7 +36,18 @@ public:
     ImageInfo inspect_image(const std::string& path, std::string& error) override;
     std::vector<std::string> image_candidates(
         const std::string& directory) override;
+    std::vector<DirectoryEntry> browse_images(const std::string& directory,
+                                              std::string& error) override;
+    std::string default_image_directory() const override;
+    bool is_directory(const std::string& path) const override;
+    std::string parent_directory(const std::string& path) const override;
     bool start_media(const MediaConfig& config) override;
+
+    // Fixture del navegador: cada directorio se registra con sus entradas ya
+    // ordenadas. Un directorio ausente simula un error de lectura.
+    void set_directory_entries(const std::string& directory,
+                               std::vector<DirectoryEntry> entries);
+    void set_default_image_directory(std::string directory);
 
     // Permite que las pruebas de UI y validación fijen la imagen inspeccionada
     // sin leer un archivo real.
@@ -89,6 +102,8 @@ private:
     MediaConfig last_media_;
     bool has_media_ = false;
     bool media_run_ = false;
+    std::map<std::string, std::vector<DirectoryEntry>> directories_;
+    std::string default_directory_ = "/media/usb";
 };
 
 } // namespace booteable

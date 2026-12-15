@@ -569,15 +569,26 @@ bool insert_file(FileTreeNode& root, const MediaFile& file,
             continue;
         }
 
+        // La FAT no distingue mayúsculas. Si el nombre plegado corresponde a
+        // un directorio y el componente nuevo también lo es, se fusiona: las
+        // ISOs de Debian/Ubuntu traen, por ejemplo, EFI/BOOT y EFI/boot.
         const std::string folded = ascii_fold(part);
-        for (const FileTreeNode& child : current->children) {
+        FileTreeNode* folded_match = nullptr;
+        for (FileTreeNode& child : current->children) {
             if (ascii_fold(child.name) == folded) {
-                issues.push_back(ValidationIssue{
-                    file.path,
-                    "Hay dos nombres que colisionan en FAT: '" + child.name +
-                        "' y '" + part + "'."});
-                return false;
+                folded_match = &child;
+                break;
             }
+        }
+        if (folded_match != nullptr) {
+            if (!last && folded_match->directory) {
+                current = folded_match;
+                continue;
+            }
+            issues.push_back(ValidationIssue{
+                file.path, "Hay dos nombres que colisionan en FAT: '" +
+                               folded_match->name + "' y '" + part + "'."});
+            return false;
         }
 
         FileTreeNode node;

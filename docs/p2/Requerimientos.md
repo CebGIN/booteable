@@ -327,7 +327,8 @@ perfil Windows al alcance.
 - Escritor NTFS y driver UEFI NTFS.
 - BIOS + GPT.
 - Multi-extensión de ISO9660 y atributos POSIX (`SL`, `PX`, `TF`, `CE`).
-- CLI completa, navegador de archivos y wizard de seis pasos.
+- CLI completa y wizard de seis pasos como interfaz principal. El navegador de
+  archivos se incorporó al flujo único de la TUI.
 - Secure Boot, firma Authenticode, MOK y `sbsign`.
 - Instalación de un sistema operativo, persistencia, multiboot o arranque ARM.
 - Preparación de varias USB en paralelo.

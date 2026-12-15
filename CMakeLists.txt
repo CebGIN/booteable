@@ -11,6 +11,16 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Sin tipo de build, CMake compila sin optimización. El hashing SHA-256 y el
+# copiado de ISOs grandes dependen de -O2: sin esto una extracción de Debian
+# pasa de ~30 s a varios minutos.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING
+        "Tipo de build (Debug, Release, RelWithDebInfo, MinSizeRel)"
+        FORCE)
+    message(STATUS "Tipo de build no especificado: usando RelWithDebInfo")
+endif()
+
 if(WIN32)
     message(FATAL_ERROR
         "El preparador solo se compila en Linux: usa sysfs, ioctl de "
@@ -187,7 +197,6 @@ set(UI_SCENES
     "steps=${UI_ASSETS_DIR}/booteable_steps.gscene"
     "confirm=${UI_ASSETS_DIR}/booteable_confirm.gscene"
     "result=${UI_ASSETS_DIR}/booteable_result.gscene"
-    "media=${UI_ASSETS_DIR}/booteable_media.gscene"
     "media_select=${UI_ASSETS_DIR}/booteable_media_select.gscene"
     "media_confirm=${UI_ASSETS_DIR}/booteable_media_confirm.gscene"
     "media_progress=${UI_ASSETS_DIR}/booteable_media_progress.gscene")
@@ -198,7 +207,6 @@ set(UI_SCENE_FILES
     "${UI_ASSETS_DIR}/booteable_steps.gscene"
     "${UI_ASSETS_DIR}/booteable_confirm.gscene"
     "${UI_ASSETS_DIR}/booteable_result.gscene"
-    "${UI_ASSETS_DIR}/booteable_media.gscene"
     "${UI_ASSETS_DIR}/booteable_media_select.gscene"
     "${UI_ASSETS_DIR}/booteable_media_confirm.gscene"
     "${UI_ASSETS_DIR}/booteable_media_progress.gscene")

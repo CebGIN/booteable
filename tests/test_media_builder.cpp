@@ -136,6 +136,69 @@ void run_media_builder_tests() {
                         text_bytes.size(), {}},
     };
 
+    // Un archivo de tamaño cero es válido y debe copiarse vacío; no debe
+    // interpretarse como "leer desde el offset hasta el final".
+    {
+        const std::filesystem::path image = unique_path("empty-file.img");
+        const std::vector<MediaSourceFile> with_empty = {
+            MediaSourceFile{"EFI/BOOT/BOOTX64.EFI", efi_source, 0,
+                            efi_bytes.size(), {}},
+            MediaSourceFile{"docs/vacio.txt", text_source, 0, 0, {}},
+        };
+        const MediaBuildResult result = build(
+            make_config(PartitionScheme::Gpt, FirmwareTarget::Uefi,
+                        FileSystemKind::Fat32, 64),
+            image, with_empty);
+        CHECK(result.ok);
+        CHECK_EQ(result.files.size(), std::size_t{2});
+        bool found = false;
+        for (const MediaFile& file : result.files) {
+            if (file.path == "docs/vacio.txt") {
+                found = true;
+                CHECK_EQ(file.size_bytes, std::uint64_t{0});
+            }
+        }
+        CHECK(found);
+        MediaVerifier verifier;
+        ImageManifest manifest;
+        std::string error;
+        CHECK(verifier.verify(image, result.files, "BOOTEABLE", manifest,
+                              error));
+    }
+
+    // Debian/Ubuntu traen EFI/BOOT y EFI/boot; en FAT son el mismo directorio
+    // y el manifiesto debe usar la ruta canónica que quedó escrita.
+    {
+        const std::filesystem::path extra_source = unique_path("grubx64.efi");
+        const std::vector<std::uint8_t> extra_bytes = make_pattern(777, 0x42);
+        write_file(extra_source, extra_bytes);
+        const std::vector<MediaSourceFile> mixed = {
+            MediaSourceFile{"EFI/BOOT/BOOTX64.EFI", efi_source, 0,
+                            efi_bytes.size(), {}},
+            MediaSourceFile{"EFI/boot/grubx64.efi", extra_source, 0,
+                            extra_bytes.size(), {}},
+        };
+        const std::filesystem::path image = unique_path("case-merge.img");
+        const MediaBuildResult result = build(
+            make_config(PartitionScheme::Gpt, FirmwareTarget::Uefi,
+                        FileSystemKind::Fat32, 64),
+            image, mixed);
+        CHECK(result.ok);
+        CHECK_EQ(result.files.size(), std::size_t{2});
+        bool merged = false;
+        for (const MediaFile& file : result.files) {
+            if (file.path == "EFI/BOOT/grubx64.efi") {
+                merged = true;
+            }
+        }
+        CHECK(merged);
+        MediaVerifier verifier;
+        ImageManifest manifest;
+        std::string error;
+        CHECK(verifier.verify(image, result.files, "BOOTEABLE", manifest,
+                              error));
+    }
+
     // --- GPT + UEFI + FAT32 ------------------------------------------------
     {
         const std::filesystem::path image = unique_path("gpt-uefi.img");
@@ -156,7 +219,14 @@ void run_media_builder_tests() {
         CHECK_EQ(static_cast<int>(result.fat.info.fs),
                  static_cast<int>(FileSystemKind::Fat32));
         CHECK_EQ(result.files.size(), std::size_t{2});
-        CHECK_EQ(result.manifest.regions.size(), std::size_t{4});
+        // El manifiesto cubre metadatos, FAT y datos usados, no los 64 MiB
+        // completos: así una USB grande no se llena de ceros.
+        CHECK(result.manifest.regions.size() >= std::size_t{3});
+        std::uint64_t region_bytes = 0;
+        for (const booteable::ImageRegion& region : result.manifest.regions) {
+            region_bytes += region.length;
+        }
+        CHECK(region_bytes < 32ull * booteable::kMib);
         CHECK(!result.manifest.manifest_sha256.empty());
 
         const std::vector<std::uint8_t> good = read_file(image);

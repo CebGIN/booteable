@@ -181,4 +181,41 @@ void run_fake_controller_tests() {
         controller.set_image_info(nested);
         CHECK(controller.image_candidates("/media/usb").empty());
     }
+
+    {
+        // Navegador: fixture de directorios, errores y ayudas de ruta.
+        FakePrepController controller;
+        booteable::DirectoryEntry folder;
+        folder.name = "isos";
+        folder.path = "/media/usb/isos";
+        folder.is_directory = true;
+        booteable::DirectoryEntry image;
+        image.name = "test.iso";
+        image.path = "/media/usb/test.iso";
+        image.size_bytes = 700ull * 1024ull * 1024ull;
+        controller.set_directory_entries("/media/usb", {folder, image});
+        controller.set_default_image_directory("/media/usb");
+
+        std::string error;
+        const auto entries = controller.browse_images("/media/usb", error);
+        CHECK(error.empty());
+        CHECK_EQ(entries.size(), std::size_t{2});
+        CHECK(entries.front().is_directory);
+        CHECK_EQ(entries.back().name, std::string("test.iso"));
+        CHECK_EQ(entries.back().size_bytes, image.size_bytes);
+
+        CHECK(controller.browse_images("/media/nope", error).empty());
+        CHECK(!error.empty());
+        CHECK(controller.browse_images("", error).empty());
+        CHECK(!error.empty());
+
+        CHECK_EQ(controller.default_image_directory(),
+                 std::string("/media/usb"));
+        CHECK(controller.is_directory("/media/usb"));
+        CHECK(!controller.is_directory("/media/usb/test.iso"));
+        CHECK_EQ(controller.parent_directory("/media/usb/isos"),
+                 std::string("/media/usb"));
+        CHECK_EQ(controller.parent_directory("/media"), std::string("/"));
+        CHECK_EQ(controller.parent_directory("/"), std::string("/"));
+    }
 }

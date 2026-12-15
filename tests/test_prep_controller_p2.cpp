@@ -274,6 +274,34 @@ void test_inspect_and_candidates() {
         CHECK(candidates[1].find("b.img") != std::string::npos);
     }
 
+    // Navegador: directorios primero, solo .iso/.img y sin archivos ocultos.
+    std::filesystem::create_directories(directory / "sub", ignored);
+    std::ofstream(directory / "nota.txt", std::ios::binary).put('x');
+    std::ofstream(directory / ".oculto.iso", std::ios::binary).put('x');
+
+    std::string browse_error;
+    const std::vector<booteable::DirectoryEntry> entries =
+        controller.browse_images(directory.string(), browse_error);
+    CHECK(browse_error.empty());
+    CHECK_EQ(entries.size(), std::size_t{3});
+    if (entries.size() == 3) {
+        CHECK(entries[0].is_directory);
+        CHECK_EQ(entries[0].name, std::string("sub"));
+        CHECK_EQ(entries[1].name, std::string("a.img"));
+        CHECK_EQ(entries[2].name, std::string("b.img"));
+        CHECK(entries[1].size_bytes > 0);
+    }
+    CHECK(controller.is_directory(directory.string()));
+    CHECK(!controller.is_directory((directory / "a.img").string()));
+    CHECK_EQ(controller.parent_directory((directory / "sub").string()),
+             directory.string());
+
+    browse_error.clear();
+    CHECK(controller.browse_images((directory / "nope").string(),
+                                   browse_error)
+              .empty());
+    CHECK(!browse_error.empty());
+
     error.clear();
     controller.inspect_image("", error);
     CHECK(!error.empty());

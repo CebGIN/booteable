@@ -39,6 +39,9 @@ void bind_media_selection_scene(NodeRef<PanelContainer> root,
         widgets.split->get_node<PanelContainer>("selection_options");
     NodeRef<VBox> options_layout =
         widgets.options_panel->get_node<VBox>("selection_options_layout");
+    widgets.source_directory =
+        options_layout->get_node<Label>("source_directory");
+    widgets.source_list = options_layout->get_node<ListView>("source_list");
     NodeRef<HBox> fields =
         options_layout->get_node<HBox>("selection_fields");
     widgets.image_edit = fields->get_node<LineEdit>("image_edit");
@@ -55,17 +58,18 @@ void bind_media_selection_scene(NodeRef<PanelContainer> root,
     widgets.device_list->connect_signal<int>(
         "selection_changed", [&app](int index) { app.select_device(index); });
     widgets.device_list->connect_signal<int>(
-        "item_activated", [&app](int) { app.focus_image_field(); });
+        "item_activated", [&app](int) { app.focus_source_list(); });
+    widgets.source_list->connect_signal<int>(
+        "selection_changed", [&app](int index) { app.select_source(index); });
+    widgets.source_list->connect_signal<int>(
+        "item_activated", [&app](int) { app.activate_source(); });
     widgets.image_edit->connect_signal<std::string>(
         "text_changed", [&app](const std::string& text) {
             app.set_image_path(text);
         });
     widgets.image_edit->connect_signal<std::string>(
         "text_submitted",
-        [&app](const std::string& text) {
-            app.set_image_path(text);
-            app.inspect_image();
-        });
+        [&app](const std::string& text) { app.submit_path(text); });
     widgets.label_edit->connect_signal<std::string>(
         "text_changed",
         [&app](const std::string& text) { app.set_volume_label(text); });
@@ -89,6 +93,10 @@ void refresh_media_selection_scene(MediaSelectionSceneWidgets& widgets,
     widgets.device_list->set_selected(view.selected_device);
     widgets.devices_count->set_text("USB detectadas: " +
                                     std::to_string(view.devices.size()));
+
+    widgets.source_directory->set_text(view.source_directory);
+    widgets.source_list->set_items(view.sources);
+    widgets.source_list->set_selected(view.selected_source);
 
     if (widgets.image_edit->get_text() != view.image_path) {
         widgets.image_edit->set_text(view.image_path);

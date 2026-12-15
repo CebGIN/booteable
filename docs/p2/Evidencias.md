@@ -99,7 +99,9 @@ Los binarios de `assets/syslinux/` se incrustan con
 | `ui_flow_p2` | Inspección y opciones dinámicas, raw, capacidad, motivos BIOS/GPT, confirmación obligatoria, pausa antes de escribir, cancelación incompleta, resultado verificado y etiquetas/mapeo de las seis etapas P2 | OK |
 | `ui_scene_p2` | Escenas declarativas, widgets, layouts 80×24 y 120×40, confirmación y progreso dentro de los límites | OK |
 
-La UI simple se abre con `./build/booteable --p2`. El runner real de WP13 atiende
+La UI de WP14 se abría con `./build/booteable --p2`; desde la integración final
+la entrada es única (`./build/booteable`) y el flag se ignora. El runner real de
+WP13 atiende
 `start_media`; las suites de WP14 usan `FakePrepController` para probar la UI sin
 hardware. La entrada por defecto conserva el wizard de la parte 1.
 
@@ -235,6 +237,27 @@ La prueba física P2 sigue pendiente de laboratorio y no se presenta como
 realizada. El tag `entrega-p2` marca la documentación de entrega, no una prueba
 física ejecutada.
 
+### 2.8 UI unificada (post-entrega)
+
+La entrada `./booteable` pasa a ser una sola TUI: destino + navegador de fuentes
+con la imagen integrada como primera fila, autodetección ISO/raw, rail P1 y
+exportación de la integrada. El wizard de tarjetas se conserva compilado y con
+sus suites como regresión.
+
+| Fecha | Elemento | Resultado |
+|---|---|---|
+| 2026-12-10 | `cmake --build build -j4` | OK, sin warnings |
+| 2026-12-10 | `ctest --test-dir build -j4 --output-on-failure` | **46/46 OK** (159 s) |
+| 2026-12-10 | `booteable_tests ui_flow_p2 ui_scene_p2` | OK con las pruebas nuevas de fuente integrada, navegación, autodetección y rail |
+| 2026-12-10 | `booteable_tests prep_controller_p2` | OK con `browse_images`, filtros y ayudas de ruta |
+| 2026-12-10 | `debian-13.8.0-amd64-netinst.iso` → `debian-uefi.img` (GPT/UEFI/FAT32, 2 GiB) | OK: 1030 archivos, `EFI/BOOT/BOOTX64.EFI`, 28 s |
+| 2026-12-10 | `debian-13.8.0-amd64-netinst.iso` → `debian-bios.img` (MBR/BIOS/FAT32, 2 GiB) | OK: 1070 archivos, SYSLINUX, 28 s |
+| 2026-12-10 | `alpine-standard-3.25.0-x86_64.iso` → `alpine-uefi.img` | OK: UEFI, 114 archivos |
+| 2026-12-10 | extracción con `ulimit -n 256` | OK: el builder ya no abre un descriptor por archivo |
+
+Las suites QEMU conservan sus marcadores (`BOOTEABLE-BOOT-OK`,
+`BOOTEABLE-BIOS-OK`) y la prueba física sigue pendiente de laboratorio.
+
 ## 3. Plantilla de salida
 
 ```text
@@ -272,4 +295,5 @@ $ ./build/booteable-image prepare --device build/usb.img \
 - [x] Documentar arranque UEFI y BIOS y cerrar el plan WP16.
 - [x] Verificar que no quedan procesos, montajes ni descriptores.
 - [x] Marcar la entrega con el tag `entrega-p2`.
+- [x] Unificar la UI y repetir las 46 suites (2026-12-10).
 - [ ] Registrar prueba física en laboratorio (checklist listo).

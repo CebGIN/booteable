@@ -263,11 +263,12 @@ Entregables:
 - progreso y resultado;
 - `ui_flow_p2` y `ui_scene_p2` a 80×24 y 120×40.
 
-Recortes:
+Recortes originales de WP14 (el integrado y el navegador se agregaron después):
 
-- sin navegador de archivos;
+- ~~sin navegador de archivos~~;
 - sin wizard de seis pasos;
-- sin modo Integrado P1 en la UI nueva; se conserva por CLI/pruebas.
+- ~~sin modo Integrado P1 en la UI nueva~~; se agregó como fuente del flujo
+  único y se conserva además por CLI/pruebas.
 
 Criterio de salida:
 
@@ -283,12 +284,14 @@ Implementación:
   `start_media` a `IPrepController`.
 - `src/ui/MediaSelectionScene`, `MediaConfirmScene` y `MediaProgressScene`
   resuelven y refrescan los widgets de sus escenas declarativas.
-- `assets/ui/booteable_media*.gscene` define el shell sin rail, la selección con
+- `assets/ui/booteable_media_*.gscene` define la selección con navegador y
   `LineEdit` para ruta y etiqueta, la confirmación ampliada y la pantalla de
-  progreso/resultado.
-- La entrada `./build/booteable --p2` abre la UI simple y usa el runner real de
-  WP13 para los tres modos.
-- Suites: `ui_flow_p2` y `ui_scene_p2`, con layouts de 80×24 y 120×40.
+  progreso/resultado. El shell con rail se comparte con la parte 1.
+- La entrada `./build/booteable` abre la UI unificada y usa el runner real de
+  WP13 para los tres modos. La imagen integrada es la primera fuente; `F8`
+  exporta solo esa imagen.
+- Suites: `ui_flow_p2` y `ui_scene_p2`, con layouts de 80×24 y 120×40, fuente
+  integrada, navegación de carpetas, autodetección y rail.
 
 ### WP15 · Pruebas, fixtures y CLI mínimo
 

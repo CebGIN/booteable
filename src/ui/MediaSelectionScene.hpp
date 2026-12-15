@@ -19,6 +19,8 @@ struct MediaSelectionSceneWidgets {
     guayaba::NodeRef<guayaba::PanelContainer> options_panel;
     guayaba::NodeRef<guayaba::ListView> device_list;
     guayaba::NodeRef<guayaba::Label> devices_count;
+    guayaba::NodeRef<guayaba::Label> source_directory;
+    guayaba::NodeRef<guayaba::ListView> source_list;
     guayaba::NodeRef<guayaba::LineEdit> image_edit;
     guayaba::NodeRef<guayaba::LineEdit> label_edit;
     guayaba::NodeRef<guayaba::ListView> option_list;
@@ -33,6 +35,9 @@ struct MediaSelectionSceneWidgets {
 struct MediaSelectionView {
     std::vector<std::string> devices;
     int selected_device = -1;
+    std::vector<std::string> sources;
+    int selected_source = -1;
+    std::string source_directory;
     std::vector<std::string> options;
     int selected_option = 0;
     std::vector<bool> option_enabled;

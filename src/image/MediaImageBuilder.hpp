@@ -13,9 +13,9 @@
 
 namespace booteable {
 
-// Archivo de origen para poblar el volumen extraído. `size_bytes` se puede
-// dejar en cero para usar el tamaño completo del archivo desde `source_offset`.
-// Si `data` no está vacío, el contenido viaja en memoria (cargador embebido o
+// Archivo de origen para poblar el volumen extraído. `size_bytes` es el tamaño
+// exacto del archivo; cero significa un archivo vacío (válido en ISO9660). Si
+// `data` no está vacío, el contenido viaja en memoria (cargador embebido o
 // SYSLINUX ya parcheado) y no se lee del disco.
 struct MediaSourceFile {
     std::string path;

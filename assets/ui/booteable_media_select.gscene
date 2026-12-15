@@ -1,8 +1,9 @@
-# Pantalla 1 de 3 de la UI simple: selección de destino, imagen y opciones.
+# Pantalla 1 de 3 de la UI unificada: destino, fuente y opciones.
 #
-# La ruta de la imagen se escribe en un LineEdit y se inspecciona con Enter o el
-# botón [ Inspeccionar ]. Las filas de opción se navegan con ↑/↓ y se cambian con
-# ←/→ o Enter. Las combinaciones inválidas se marcan con su motivo.
+# La primera fila de la fuente es la imagen integrada BOOTEABLE; debajo, el
+# navegador muestra carpetas y archivos .iso/.img. La barra de ruta permite
+# escribir una carpeta o un archivo. Las filas de opción se navegan con ↑/↓ y se
+# cambian con ←/→ o Enter. Las combinaciones inválidas se marcan con su motivo.
 
 format = 1
 name = "BooteableMediaSelect"
@@ -55,7 +56,7 @@ PanelContainer "selection" {
 
                     ListView "device_list" {
                         anchors = "full_rect"
-                        custom_minimum_size = [12, 4]
+                        custom_minimum_size = [12, 2]
                         grow_x = "both"
                         grow_y = "both"
                     }
@@ -71,6 +72,22 @@ PanelContainer "selection" {
                     anchors = "full_rect"
                     separation = 0
 
+                    Label "source_directory" {
+                        text = "Fuente: imagen integrada"
+                        custom_minimum_size = [0, 1]
+                        anchor_right = 1.0
+                        grow_x = "both"
+                        clip_children = true
+                        text_color = "BRIGHT_CYAN"
+                    }
+
+                    ListView "source_list" {
+                        anchors = "full_rect"
+                        custom_minimum_size = [24, 3]
+                        grow_x = "both"
+                        grow_y = "both"
+                    }
+
                     HBox "selection_fields" {
                         custom_minimum_size = [0, 3]
                         anchor_right = 1.0
@@ -82,7 +99,7 @@ PanelContainer "selection" {
                             anchor_right = 1.0
                             grow_x = "both"
                             style = "line_edit"
-                            placeholder = "/ruta/a/la/imagen.iso"
+                            placeholder = "ruta o carpeta"
                             max_length = 2048
                             text_color = "BRIGHT_WHITE"
                         }
@@ -98,7 +115,7 @@ PanelContainer "selection" {
 
                     ListView "option_list" {
                         anchors = "full_rect"
-                        custom_minimum_size = [24, 5]
+                        custom_minimum_size = [24, 3]
                         grow_x = "both"
                         grow_y = "both"
                     }
@@ -117,7 +134,7 @@ PanelContainer "selection" {
 
         Label "selection_warning" {
             text = ""
-            custom_minimum_size = [0, 2]
+            custom_minimum_size = [0, 1]
             anchor_right = 1.0
             grow_x = "both"
             clip_children = true

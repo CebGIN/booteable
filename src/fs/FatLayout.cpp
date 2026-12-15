@@ -245,7 +245,10 @@ bool reserve_clusters(AllocationContext& context, std::uint64_t clusters,
     if (clusters > available ||
         context.next_cluster >
             context.info.cluster_count + kFirstDataCluster - 1) {
-        error = "El volumen no tiene espacio para el árbol de archivos.";
+        error = "El volumen no tiene espacio para el árbol de archivos "
+                "(necesita " +
+                std::to_string(clusters) + " clústeres, quedan " +
+                std::to_string(available) + ").";
         return false;
     }
     first_cluster = context.next_cluster;

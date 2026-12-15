@@ -52,9 +52,11 @@ prueba física P9 queda documentada y pendiente de ejecución en el laboratorio.
   el checklist físico y el guion de demo quedan en `docs/`.
 
 La CLI sigue disponible para construir, verificar y escribir imágenes de forma
-headless. El flujo completo de la TUI está probado contra `FakePrepController` y
-contra el controlador real con archivos regulares; la única prueba que necesita
-hardware es P9.
+headless. Desde la integración de la parte 2, `./build/booteable` abre una única
+TUI que incluye la imagen integrada como una fuente más; el wizard de tarjetas
+de la parte 1 queda como código y suites de regresión. El flujo completo de la
+TUI está probado contra `FakePrepController` y contra el controlador real con
+archivos regulares; la única prueba que necesita hardware es P9.
 
 ### Parte 2 · WP8–WP16 entregados
 
@@ -95,17 +97,23 @@ herramienta está disponible.
 
 **WP13** unifica los modos `Builtin`, `Raw` e `IsoExtract` en `PrepRunner` y
 agrega `RawImageFlasher`/`MediaImageFlasher`, con pausa antes de escribir, hilo,
-cancelación y verificación por SHA-256. **WP14** abre la UI simple con
-`./build/booteable --p2` (selección, confirmación y progreso/resultado) sin
-mover la lógica de negocio a la interfaz. **WP15** agrega el comando `prepare`
-de la CLI para reproducir los tres modos sobre archivos regulares, sin root ni
-USB, y las suites `prep_controller_p2` y `prepare_cli`. **WP16** integra WP15 en
-`main`, corrige la detección BIOS con SYSLINUX incrustado, cubre las etapas P2
-en el formateador de la UI y registra la entrega en `docs/p2/Evidencias.md`.
-La suite `ui_flow_p2` verifica las seis etiquetas nuevas, su orden de progreso y
-su mapeo al wizard. La corrida final fue **46/46 en verde** en WSL, con
-arranques UEFI y BIOS en QEMU; la prueba física queda documentada como pendiente
-de laboratorio.
+cancelación y verificación por SHA-256. **WP14** agrega las pantallas de
+selección, confirmación y progreso/resultado. **WP15** agrega el comando
+`prepare` de la CLI para reproducir los tres modos sobre archivos regulares, sin
+root ni USB, y las suites `prep_controller_p2` y `prepare_cli`. **WP16** integra
+WP15 en `main`, corrige la detección BIOS con SYSLINUX incrustado, cubre las
+etapas P2 en el formateador de la UI y registra la entrega en
+`docs/p2/Evidencias.md`.
+
+La entrada es ahora **una sola TUI unificada**: `./build/booteable` abre el
+selector de destino y de fuente, y la **imagen integrada BOOTEABLE** es la
+primera opción del navegador de imágenes. Las ISOs y las imágenes completas
+comparten la misma confirmación, pausa, progreso y resultado. El rail de la
+parte 1 sigue disponible (`F5`, `F8`, `F9`, `F10`); la exportación `F8` aplica
+solo a la imagen integrada. El wizard de tarjetas de la parte 1 se conserva
+compilado y con sus suites como regresión, pero ya no es la entrada. La corrida
+final fue **46/46 en verde** en WSL, con arranques UEFI y BIOS en QEMU; la
+prueba física queda documentada como pendiente de laboratorio.
 
 La ruta de la **parte 1** es **UEFI x86_64** con tabla **GPT** y una **ESP
 FAT32** que contiene `\EFI\BOOT\BOOTX64.EFI`. Es la ruta que el equipo de prueba
@@ -151,6 +159,10 @@ una USB física. La parte 2 agrega MBR, BIOS y extracción desde ISO.
 git submodule update --init --recursive
 cmake -S . -B build
 cmake --build build
+
+# Para extraer ISOs grandes conviene un build optimizado (también es el default
+# cuando no se especifica CMAKE_BUILD_TYPE):
+#   cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
 # Presupuesto de WP5: reparte las suites entre cuatro núcleos.
 ctest --test-dir build -j4 --output-on-failure
@@ -199,17 +211,22 @@ nuestro código. Por eso GPT y FAT32 se generan en `image/` y no se invocan
 sudo ./build/booteable   # TUI real; sin sudo enumera y exporta, pero no escribe
 ```
 
-La TUI recorre el wizard Detectar → Particionar → Formatear → Escribir →
-Sincronizar → Verificar. Enumera las USB, muestra identificador, capacidad,
-serie, puntos de montaje y la etiqueta/tamaño de la ESP, y exige la casilla de
-advertencia más `Enter` antes de escribir. Las tarjetas de paso se leen con
-`[ Continuar ]`; la única pausa real es después de construir la imagen y antes
-de abrir la USB, donde el botón pasa a `[ Continuar y escribir ]`. Atajos: `F5`
-actualizar, `F8` abrir la exportación del rail (`64 MiB` o geometría de la USB),
-`F9` plegar/desplegar el rail, flechas para elegir, `Enter` preparar, `F10`
-salir; en los pasos `Esc` cancela. Sin privilegios se puede explorar y exportar
-una imagen, pero el botón de preparar queda deshabilitado con el mensaje de
-privilegios.
+La TUI unificada muestra dos columnas: las USB detectadas y la fuente de la
+imagen. La primera fila de la fuente es siempre **Imagen integrada BOOTEABLE**
+(GPT + FAT32 + `BOOTX64.EFI` incrustado, arranque UEFI); debajo aparece el
+navegador de carpetas e imágenes `.iso`/`.img`. `↑/↓` recorre la lista, `Enter`
+entra en una carpeta, sube con `..` (o `Backspace`) o elige una imagen. Al
+elegir una ISO se inspecciona sola y el modo se autodetecta: *Extraer ISO* para
+ISO9660 y *Copiar en bruto* para imágenes GPT/MBR. La fila **Modo** permite
+forzar el otro camino cuando la ISO también admite copia literal.
+
+El resto del flujo es común: confirmación con casilla y `Enter`, pausa real
+antes de abrir la USB (`[ Continuar y escribir ]`), progreso y resultado
+verificado. Atajos: `F5` actualiza dispositivos y carpeta, `F8` exporta la
+imagen integrada (`64 MiB` o geometría de la USB), `F9` pliega/despliega el
+rail, `F10` sale; `Esc` cancela o vuelve según la pantalla. Sin privilegios se
+puede explorar, inspeccionar y exportar, pero el botón de preparar queda
+deshabilitado con el mensaje de privilegios.
 
 La CLI headless construye y verifica imágenes sin tocar hardware:
 
@@ -374,8 +391,11 @@ tiempos históricos en [`docs/p1/Evidencias.md`](docs/p1/Evidencias.md):
   cancelación honesta.
 - `prepare_cli`: matriz de extracción, raw, rechazos sin salida, corrupción del
   cargador y determinismo.
-- `ui_flow_p2` y `ui_scene_p2`: selección, confirmación, progreso con layouts
-  de 80×24 y 120×40, y etiquetas/mapeo de las seis etapas P2 en el wizard.
+- `ui_flow_p2` y `ui_scene_p2`: flujo unificado con la imagen integrada como
+  primera fuente, navegador de carpetas, autodetección ISO/raw, rail, exportación
+  solo de la integrada, confirmación, progreso y layouts de 80×24 y 120×40.
+- `ui_flow` y `ui_scene`: wizard histórico de la parte 1, conservado como
+  regresión aunque ya no sea la entrada de la aplicación.
 - `qemu_boot_media_uefi_gpt_fat32`, `qemu_boot_media_uefi_mbr_fat32`,
   `qemu_boot_media_bios_mbr_fat16` y `qemu_boot_media_bios_mbr_fat32`: extraen
   una ISO de prueba y arrancan el medio en OVMF o SeaBIOS comprobando el

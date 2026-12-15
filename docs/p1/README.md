@@ -2,6 +2,11 @@
 
 Estado: **cerrada** con el tag anotado `entrega-p1`.
 
+La entrega se conserva: la imagen integrada (GPT + FAT32 + `BOOTX64.EFI`) es la
+primera fuente de la TUI unificada de la parte 2. El wizard de tarjetas descrito
+en esta documentación sigue compilado y cubierto por las suites `ui_flow` y
+`ui_scene` como regresión, pero la entrada `./build/booteable` ya no lo abre.
+
 Esta parte construye una USB con un programa de arranque propio
 (`BOOTX64.EFI`) dentro de una ESP FAT32 sobre GPT. No carga un sistema operativo
 existente.

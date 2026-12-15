@@ -78,7 +78,9 @@ bool decode_name(const std::uint8_t* data, std::size_t length, bool joliet,
         }
         for (std::size_t index = 0; index < length; index += 2) {
             const std::uint16_t value = read_be16(data + index);
-            if (value == 0 || value == 0x20) {
+            // En Joliet el nombre no se rellena con espacios: el 0x20 es un
+            // carácter válido y solo el NUL termina el identificador.
+            if (value == 0) {
                 break;
             }
             if (value < 0x20 || value > 0x7E) {
@@ -404,21 +406,29 @@ bool Iso9660::parse(const ImageSource& source, std::string& error) {
     info_.files = primary_files;
 
     if (joliet) {
-        bool joliet_rock_ridge = false;
-        std::vector<IsoEntry> joliet_files;
-        if (parse_tree(source, joliet_root, true, joliet_files,
-                       joliet_rock_ridge, error)) {
-            info_.joliet = true;
-            info_.rock_ridge = info_.rock_ridge || joliet_rock_ridge;
-            if (!rock_ridge) {
+        // Rock Ridge ya aporta nombres largos y atributos POSIX sobre el árbol
+        // primario. Las ISOs de distribución (Debian, Alpine, etc.) suelen
+        // declarar ambos; se prefiere Rock Ridge y no se recorre Joliet, que
+        // puede contener nombres no ASCII fuera del alcance de la TUI.
+        info_.joliet = true;
+        if (!rock_ridge) {
+            bool joliet_rock_ridge = false;
+            std::vector<IsoEntry> joliet_files;
+            if (parse_tree(source, joliet_root, true, joliet_files,
+                           joliet_rock_ridge, error)) {
+                info_.rock_ridge = info_.rock_ridge || joliet_rock_ridge;
                 info_.files = joliet_files;
                 if (!joliet_label.empty()) {
                     info_.volume_label = joliet_label;
                 }
+            } else {
+                info_.joliet = false;
+                std::string detail =
+                    error.empty() ? std::string() : ": " + error;
+                info_.warnings.push_back(
+                    "El árbol Joliet no se pudo recorrer" + detail +
+                    "; se usa ISO9660.");
             }
-        } else {
-            info_.warnings.push_back(
-                "El árbol Joliet no se pudo recorrer; se usa ISO9660.");
         }
     }
 

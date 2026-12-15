@@ -67,6 +67,29 @@ public:
         return {};
     }
 
+    // Navegador de imágenes de la UI unificada. Devuelve directorios y archivos
+    // .iso/.img ya ordenados; la UI no recorre el sistema de archivos.
+    virtual std::vector<DirectoryEntry> browse_images(
+        const std::string& directory, std::string& error) {
+        (void)directory;
+        error = "El controlador no navega directorios.";
+        return {};
+    }
+
+    // Carpeta inicial del navegador. El controlador decide la política
+    // (por ejemplo $HOME) y la UI no lee variables de entorno.
+    virtual std::string default_image_directory() const { return {}; }
+
+    // Ayudas de navegación: la UI no toca std::filesystem ni arma rutas.
+    virtual bool is_directory(const std::string& path) const {
+        (void)path;
+        return false;
+    }
+    virtual std::string parent_directory(const std::string& path) const {
+        (void)path;
+        return {};
+    }
+
     virtual ValidationReport validate_media(
         const MediaConfig& config, const ImageInfo& image,
         const std::vector<MediaFile>& files = {}) {

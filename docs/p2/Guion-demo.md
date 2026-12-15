@@ -26,27 +26,29 @@ python3 tools/make-test-iso.py --output build/test-linux.iso
 
 ## 3. Guion
 
-### 3.1 Modo Integrado P1
+### 3.1 Imagen integrada (modo P1)
 
 - Abrir `sudo ./build/booteable`.
+- Mostrar que la primera fila de la fuente es **Imagen integrada BOOTEABLE**.
 - Elegir la USB.
-- Mostrar que el modo Integrado P1 sigue disponible.
 - Confirmar y preparar.
 - Mostrar el resultado verificado.
 - (Opcional) arrancar en UEFI y mostrar `BOOTEABLE-BOOT-OK`.
+- (Opcional) `F8` en el rail y exportar la imagen de 64 MiB.
 
-Mensaje: “La parte 1 sigue funcionando como modo de regresión.”
+Mensaje: “La entrega de la parte 1 es una fuente más del mismo flujo.”
 
 ### 3.2 Inspección de una ISO
 
-- Ir a la pantalla de selección.
-- Escribir la ruta de `build/test-linux.iso`.
+- En el navegador de fuentes, entrar a la carpeta `build/`.
+- Elegir `test-linux.iso` con `Enter` (o escribir la ruta en la barra inferior).
 - Mostrar:
   - tamaño;
   - tipo ISO9660;
   - soporte BIOS/UEFI;
   - cargadores encontrados;
-  - límites de archivo.
+  - límites de archivo;
+  - que el modo pasó solo a *Extraer ISO*.
 
 Mensaje: “La aplicación no confía en la extensión: inspecciona la estructura.”
 
@@ -90,8 +92,9 @@ Mensaje: “No se promete compatibilidad que no existe.”
 
 ### 3.6 Raw genérico
 
-- Elegir una ISO híbrida.
-- Modo: raw.
+- Elegir una ISO híbrida en el navegador.
+- Cambiar la fila **Modo** a *Copiar en bruto* (la autodetección propone
+  *Extraer ISO*).
 - Mostrar que particionado y formato quedan deshabilitados.
 - Preparar y verificar.
 - Arrancar en UEFI o BIOS según la imagen.

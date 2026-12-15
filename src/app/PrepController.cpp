@@ -1,6 +1,8 @@
 #include "app/PrepController.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <string>
@@ -17,6 +19,30 @@
 
 namespace booteable {
 namespace {
+
+std::string lowercase(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char value) {
+                       return static_cast<char>(std::tolower(value));
+                   });
+    return text;
+}
+
+// El navegador muestra directorios y las extensiones que el flujo de medios
+// entiende. Un archivo con otra extensión se puede escribir igual por la ruta
+// manual, pero no ensucia la lista.
+bool is_image_name(const std::string& name) {
+    const std::string extension =
+        lowercase(std::filesystem::path(name).extension().string());
+    return extension == ".iso" || extension == ".img";
+}
+
+bool entry_less(const DirectoryEntry& left, const DirectoryEntry& right) {
+    if (left.is_directory != right.is_directory) {
+        return left.is_directory;
+    }
+    return lowercase(left.name) < lowercase(right.name);
+}
 
 PrepStage terminal_stage(PrepOutcome outcome) {
     switch (outcome) {
@@ -397,6 +423,69 @@ PrepController::image_candidates(const std::string& directory) {
     }
     std::sort(candidates.begin(), candidates.end());
     return candidates;
+}
+
+std::vector<DirectoryEntry> PrepController::browse_images(
+    const std::string& directory, std::string& error) {
+    std::vector<DirectoryEntry> entries;
+    error.clear();
+    if (directory.empty()) {
+        error = "Escribí una carpeta para navegar.";
+        return entries;
+    }
+    const std::filesystem::path root(directory);
+    std::error_code code;
+    if (!std::filesystem::is_directory(root, code) || code) {
+        error = "No se pudo abrir la carpeta: " + directory;
+        return entries;
+    }
+
+    for (const std::filesystem::directory_entry& entry :
+         std::filesystem::directory_iterator(root, code)) {
+        if (code) {
+            break;
+        }
+        const std::string name = entry.path().filename().string();
+        if (name.empty() || name.front() == '.') {
+            continue;
+        }
+        std::error_code entry_code;
+        if (entry.is_directory(entry_code) && !entry_code) {
+            entries.push_back(
+                DirectoryEntry{name, entry.path().string(), true, 0});
+            continue;
+        }
+        if (!entry.is_regular_file(entry_code) || entry_code ||
+            !is_image_name(name)) {
+            continue;
+        }
+        const std::uint64_t size = entry.file_size(entry_code);
+        entries.push_back(DirectoryEntry{name, entry.path().string(), false,
+                                         entry_code ? 0 : size});
+    }
+
+    std::sort(entries.begin(), entries.end(), entry_less);
+    return entries;
+}
+
+std::string PrepController::default_image_directory() const {
+    if (const char* home = std::getenv("HOME")) {
+        if (home[0] != '\0') {
+            return home;
+        }
+    }
+    return ".";
+}
+
+bool PrepController::is_directory(const std::string& path) const {
+    std::error_code code;
+    return std::filesystem::is_directory(path, code) && !code;
+}
+
+std::string PrepController::parent_directory(const std::string& path) const {
+    const std::filesystem::path parent =
+        std::filesystem::path(path).parent_path();
+    return parent.empty() ? path : parent.string();
 }
 
 bool PrepController::start_media(const MediaConfig& config) {

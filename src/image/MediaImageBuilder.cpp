@@ -23,33 +23,12 @@ namespace {
 
 constexpr std::size_t kHashChunk = 1024 * 1024;
 
-struct SourceHandle {
-    std::ifstream stream;
-    std::uint64_t base_offset = 0;
-
-    bool read(std::uint64_t offset, void* data, std::size_t length,
-              std::string& error) {
-        stream.clear();
-        stream.seekg(static_cast<std::streamoff>(base_offset + offset),
-                     std::ios::beg);
-        if (!stream) {
-            error = "No se pudo posicionar el archivo de origen.";
-            return false;
-        }
-        stream.read(static_cast<char*>(data),
-                    static_cast<std::streamsize>(length));
-        if (stream.gcount() != static_cast<std::streamsize>(length)) {
-            error = "La lectura del archivo de origen quedó incompleta.";
-            return false;
-        }
-        return true;
-    }
-};
-
 // Archivo del medio con el contenido ya resuelto: en memoria o en disco.
+// No se guarda un stream abierto por archivo: una ISO de distribución tiene
+// más entradas que el límite blando de descriptores (1024) de un proceso con
+// sudo. El escritor reutiliza un único stream secuencial.
 struct ResolvedFile {
     MediaSourceFile spec;
-    std::unique_ptr<SourceHandle> handle;
 };
 
 void fail(MediaBuildResult& result, const std::string& message) {
@@ -64,6 +43,25 @@ std::string lower_ascii_path(const std::string& text) {
                        return static_cast<char>(std::tolower(character));
                    });
     return result;
+}
+
+// El árbol puede fusionar directorios que solo difieren en mayúsculas
+// (EFI/BOOT + EFI/boot). El manifiesto debe usar la misma ruta canónica que
+// quedó escrita en FAT para que MediaVerifier la encuentre.
+void canonicalize_manifest_paths(
+    const FileTreeNode& node,
+    const std::map<std::string, std::size_t>& index,
+    std::vector<MediaFile>& files) {
+    if (!node.directory) {
+        const auto found = index.find(lower_ascii_path(node.path));
+        if (found != index.end()) {
+            files[found->second].path = node.path;
+        }
+        return;
+    }
+    for (const FileTreeNode& child : node.children) {
+        canonicalize_manifest_paths(child, index, files);
+    }
 }
 
 bool compute_source_sha(const std::filesystem::path& path,
@@ -125,11 +123,11 @@ bool resolve_file(ResolvedFile& resolved, MediaFile& manifest_file,
         error = "El offset de '" + source.path + "' está fuera del archivo.";
         return false;
     }
-    const std::uint64_t available = file_bytes - source.source_offset;
-    const std::uint64_t size =
-        source.size_bytes == 0 ? available
-                               : std::min(source.size_bytes, available);
-    if (source.size_bytes != 0 && source.size_bytes > available) {
+    // Cero es un archivo vacío, no "hasta el final": las ISO contienen
+    // entradas de tamaño cero y tratarlas como el resto del archivo hacía que
+    // se leyeran cientos de MB por cada una.
+    const std::uint64_t size = source.size_bytes;
+    if (size > file_bytes - source.source_offset) {
         error = "El archivo '" + source.path +
                 "' no tiene los bytes pedidos.";
         return false;
@@ -145,15 +143,6 @@ bool resolve_file(ResolvedFile& resolved, MediaFile& manifest_file,
                             sha, error)) {
         return false;
     }
-
-    auto handle = std::make_unique<SourceHandle>();
-    handle->base_offset = source.source_offset;
-    handle->stream.open(source.source_path, std::ios::binary);
-    if (!handle->stream) {
-        error = "No se pudo abrir '" + source.source_path.string() + "'.";
-        return false;
-    }
-    resolved.handle = std::move(handle);
 
     manifest_file.path = source.path;
     manifest_file.size_bytes = size;
@@ -255,7 +244,9 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
                              source.path + "'.");
             return result;
         }
-        index[source.path] = resolved.size();
+        // La FAT es insensible al caso y el árbol puede fusionar directorios
+        // (EFI/BOOT con EFI/boot); el índice de origen usa la ruta plegada.
+        index[lower_ascii_path(source.path)] = resolved.size();
         MediaFile manifest_file;
         ResolvedFile entry;
         entry.spec = std::move(source);
@@ -271,6 +262,7 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
         fail(result, tree.error);
         return result;
     }
+    canonicalize_manifest_paths(tree.tree.root, index, result.files);
 
     FatVolumeSpec fat_spec;
     fat_spec.fs = config.fs;
@@ -315,7 +307,7 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
                                     result.error)) {
             return result;
         }
-        const auto found = index.find(node->path);
+        const auto found = index.find(lower_ascii_path(node->path));
         if (found == index.end()) {
             fail(result, "No se pudo parchear ldlinux.sys: ruta desconocida.");
             return result;
@@ -354,11 +346,51 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
         return image.write_at(partition_offset + offset, data, length,
                               sink_error);
     };
+    // Un solo stream para todos los archivos de una misma ISO. El recorrido de
+    // write_files es secuencial por archivo, así que alcanza con reposicionar.
+    struct SourceCache {
+        std::ifstream stream;
+        std::filesystem::path path;
+    } source_cache;
+
+    const auto read_disk_source =
+        [&source_cache](const ResolvedFile& entry, std::uint64_t offset,
+                        void* data, std::size_t length,
+                        std::string& read_error) {
+            const std::filesystem::path& path = entry.spec.source_path;
+            if (!source_cache.stream.is_open() || source_cache.path != path) {
+                source_cache.stream.close();
+                source_cache.stream.clear();
+                source_cache.stream.open(path, std::ios::binary);
+                if (!source_cache.stream) {
+                    read_error = "No se pudo abrir '" + path.string() + "'.";
+                    return false;
+                }
+                source_cache.path = path;
+            }
+            source_cache.stream.clear();
+            source_cache.stream.seekg(
+                static_cast<std::streamoff>(entry.spec.source_offset + offset),
+                std::ios::beg);
+            if (!source_cache.stream) {
+                read_error = "No se pudo posicionar el archivo de origen.";
+                return false;
+            }
+            source_cache.stream.read(static_cast<char*>(data),
+                                     static_cast<std::streamsize>(length));
+            if (source_cache.stream.gcount() !=
+                static_cast<std::streamsize>(length)) {
+                read_error = "La lectura del archivo de origen quedó incompleta.";
+                return false;
+            }
+            return true;
+        };
+
     const FatSourceReader source =
-        [&resolved, &index](const FileTreeNode& file, std::uint64_t offset,
-                            void* data, std::size_t length,
-                            std::string& read_error) {
-            const auto found = index.find(file.path);
+        [&resolved, &index, &read_disk_source](
+            const FileTreeNode& file, std::uint64_t offset, void* data,
+            std::size_t length, std::string& read_error) {
+            const auto found = index.find(lower_ascii_path(file.path));
             if (found == index.end()) {
                 read_error = "Archivo de origen no encontrado: " + file.path;
                 return false;
@@ -374,7 +406,7 @@ MediaBuildResult build_media_image(const MediaBuildRequest& request) {
                 std::memcpy(data, entry.spec.data.data() + offset, length);
                 return true;
             }
-            return entry.handle->read(offset, data, length, read_error);
+            return read_disk_source(entry, offset, data, length, read_error);
         };
 
     const auto write_volume = [&]() {

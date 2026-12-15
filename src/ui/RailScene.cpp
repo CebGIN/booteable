@@ -2,8 +2,6 @@
 
 #include <string>
 
-#include "ui/AppScene.hpp"
-
 namespace booteable::ui {
 namespace {
 
@@ -43,7 +41,7 @@ Labels labels_for(RailMode mode, bool expanded) {
 } // namespace
 
 void bind_rail_scene(NodeRef<PanelContainer> root, RailSceneWidgets& widgets,
-                     AppScene& app) {
+                     IRailHost& app) {
     widgets.panel = root;
     NodeRef<VBox> layout = root->get_node<VBox>("rail_layout");
 
@@ -111,6 +109,7 @@ void refresh_rail_scene(RailSceneWidgets& widgets, const RailSceneState& state) 
     const bool result = state.mode == RailMode::Result;
 
     widgets.export_button->set_visible(main_tools);
+    widgets.export_button->set_disabled(!state.export_available);
     widgets.refresh->set_visible(main_tools);
     widgets.export_64->set_visible(export_page);
     widgets.export_selected->set_visible(export_page);

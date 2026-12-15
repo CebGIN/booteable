@@ -152,8 +152,6 @@ std::vector<std::uint8_t> make_catalog(const IsoFixtureOptions& options) {
     std::vector<std::uint8_t> catalog(kSector, 0);
     catalog[0] = 1;
     catalog[1] = options.bios ? 0x00 : 0xEF;
-    catalog[28] = 0x55;
-    catalog[29] = 0xAA;
     catalog[30] = 0x55;
     catalog[31] = 0xAA;
 
@@ -161,10 +159,10 @@ std::vector<std::uint8_t> make_catalog(const IsoFixtureOptions& options) {
     for (std::size_t index = 0; index < 32; index += 2) {
         sum += booteable::read_le16(catalog.data() + index);
     }
-    put_le16(catalog.data() + 4,
+    put_le16(catalog.data() + 28,
              static_cast<std::uint16_t>((0x10000u - sum) & 0xFFFFu));
     if (options.corrupt_checksum) {
-        catalog[4] ^= 0x01;
+        catalog[28] ^= 0x01;
     }
 
     std::size_t position = 32;

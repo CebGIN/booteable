@@ -179,11 +179,25 @@ void run_file_tree_tests() {
     }
 
     {
-        // La FAT no distingue mayúsculas de minúsculas.
+        // La FAT no distingue mayúsculas de minúsculas. Dos archivos con el
+        // mismo nombre plegado colisionan; dos directorios se fusionan porque
+        // las ISOs reales traen EFI/BOOT y EFI/boot.
         CHECK(expect_invalid({make_file("README"), make_file("readme")},
                              "colisionan"));
-        CHECK(expect_invalid({make_file("Dir/a.txt"), make_file("dir/b.txt")},
-                             "colisionan"));
+
+        const FileTreeResult merged = booteable::build_file_tree(
+            {make_file("Dir/a.txt"), make_file("dir/b.txt")});
+        CHECK(merged.ok);
+        CHECK_EQ(merged.tree.root.children.size(), std::size_t{1});
+        if (merged.tree.root.children.size() == 1) {
+            const FileTreeNode* dir = child(merged.tree.root, "Dir");
+            CHECK(dir != nullptr);
+            if (dir != nullptr) {
+                CHECK(dir->directory);
+                CHECK(child(*dir, "a.txt") != nullptr);
+                CHECK(child(*dir, "b.txt") != nullptr);
+            }
+        }
     }
 
     {

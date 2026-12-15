@@ -201,6 +201,44 @@ std::vector<std::string> FakePrepController::image_candidates(
     return {};
 }
 
+std::vector<DirectoryEntry> FakePrepController::browse_images(
+    const std::string& directory, std::string& error) {
+    error.clear();
+    if (directory.empty()) {
+        error = "Escribí una carpeta para navegar.";
+        return {};
+    }
+    const auto found = directories_.find(directory);
+    if (found == directories_.end()) {
+        error = "No se pudo abrir la carpeta: " + directory;
+        return {};
+    }
+    return found->second;
+}
+
+std::string FakePrepController::default_image_directory() const {
+    return default_directory_;
+}
+
+bool FakePrepController::is_directory(const std::string& path) const {
+    return directories_.find(path) != directories_.end();
+}
+
+std::string FakePrepController::parent_directory(const std::string& path) const {
+    const std::filesystem::path parent =
+        std::filesystem::path(path).parent_path();
+    return parent.empty() ? path : parent.string();
+}
+
+void FakePrepController::set_directory_entries(
+    const std::string& directory, std::vector<DirectoryEntry> entries) {
+    directories_[directory] = std::move(entries);
+}
+
+void FakePrepController::set_default_image_directory(std::string directory) {
+    default_directory_ = std::move(directory);
+}
+
 void FakePrepController::set_image_info(ImageInfo image) {
     last_image_ = std::move(image);
 }

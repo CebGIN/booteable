@@ -7,7 +7,21 @@
 
 namespace booteable::ui {
 
-class AppScene;
+// Acciones que el rail puede disparar. Tanto el wizard histórico (AppScene)
+// como el flujo unificado (MediaApp) lo hospedan; el rail no conoce a ninguno.
+class IRailHost {
+public:
+    virtual ~IRailHost() = default;
+    virtual void toggle_rail() = 0;
+    virtual void open_export_page() = 0;
+    virtual void close_export_page() = 0;
+    virtual void request_refresh() = 0;
+    virtual void quit() = 0;
+    virtual void rail_back() = 0;
+    virtual void cancel_preparation() = 0;
+    virtual void request_export_standard() = 0;
+    virtual void request_export_selected() = 0;
+};
 
 struct RailSceneWidgets {
     guayaba::NodeRef<guayaba::PanelContainer> panel;
@@ -38,11 +52,14 @@ struct RailSceneState {
     bool expanded = false;
     bool has_device = false;
     bool preparation_running = false;
+    // La exportación solo está disponible en el flujo unificado cuando la
+    // fuente es la imagen integrada.
+    bool export_available = true;
     std::string device_path;
 };
 
 void bind_rail_scene(guayaba::NodeRef<guayaba::PanelContainer> root,
-                     RailSceneWidgets& widgets, AppScene& app);
+                     RailSceneWidgets& widgets, IRailHost& host);
 
 void refresh_rail_scene(RailSceneWidgets& widgets, const RailSceneState& state);
 

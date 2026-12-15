@@ -24,12 +24,16 @@ El modo Integrado P1 no es un requisito nuevo: existe para no romper la entrega
 anterior y para que las pruebas de regresión sigan cubriendo el programa de
 arranque propio.
 
-La UI simple de WP14 se abre con `./build/booteable --p2`. Usa tres pantallas
-(selección, confirmación y progreso/resultado), un `LineEdit` para la ruta de la
-imagen y filas de opción con `↑/↓` y `←/→`. El runner real de WP13 atiende
-`start_media`; la entrada por defecto conserva el wizard de la parte 1 y sus
-pruebas de regresión. Las suites `ui_flow_p2` y `ui_scene_p2` ejercitan el flujo
-con `FakePrepController` y layouts de 80×24 y 120×40.
+La entrada de la aplicación es una única TUI (`./build/booteable`): selector de
+destino, navegador de fuentes con la **imagen integrada BOOTEABLE** como primera
+opción, opciones dinámicas, confirmación y progreso/resultado. Las ISOs se
+autodetectan y se extraen; las imágenes completas se copian en bruto. El rail de
+la parte 1 sigue disponible (`F5`, `F8`, `F9`, `F10`) y la exportación `F8`
+aplica solo a la imagen integrada. El runner real de WP13 atiende `start_media`
+también para `Builtin`. El wizard de tarjetas de la parte 1 se conserva
+compilado y con sus suites como regresión, pero ya no es la entrada. Las suites
+`ui_flow_p2` y `ui_scene_p2` ejercitan el flujo unificado con
+`FakePrepController` y layouts de 80×24 y 120×40.
 
 ## Recortes de alcance
 
@@ -40,7 +44,7 @@ Quedan fuera de esta entrega:
 - UDF como origen extraíble;
 - split WIM, NTFS y drivers UEFI;
 - BIOS + GPT;
-- CLI completa, navegador de archivos y wizard de seis pasos.
+- CLI completa y wizard de seis pasos como interfaz principal.
 
 Raw sigue siendo genérico: puede copiar una ISO Windows u otra imagen no
 reconocida, pero no la inspecciona ni configura su arranque.
@@ -80,7 +84,7 @@ reconocida, pero no la inspecciona ni configura su arranque.
 | MBR/GPT y constructor del medio | Implementado (WP11) |
 | Arranque UEFI y SYSLINUX BIOS | Implementado (WP12) |
 | Runner, raw y controlador | Implementado (WP13) |
-| UI simple | Implementado (WP14) |
+| UI unificada con navegador de fuentes | Implementado (WP14 + integración) |
 | Pruebas, fixtures y CLI mínimo | Implementado (WP15) |
 | Integración y entrega | Entregado (WP16) |
 

@@ -775,6 +775,12 @@ coinciden con el dispositivo; si no, rechaza y sugiere `--sector-size`/`--size-m
 
 ## 12. Interfaz TUI
 
+> Nota de integración: esta sección describe el wizard con el que se cerró la
+> parte 1. La integración de la parte 2 lo conserva compilado y con las suites
+> `ui_flow`/`ui_scene` como regresión, pero la entrada `./build/booteable` es la
+> TUI unificada (imagen integrada como primera fuente). Ver
+> [`../p2/Arquitectura.md`](../p2/Arquitectura.md) §12.
+
 ### 12.1 Escenas
 
 El formato `.gscene` admite un solo nodo raíz por archivo y no tiene `include`

@@ -53,8 +53,10 @@ struct FileTreeResult {
     Construye un árbol normalizado y determinista a partir de las rutas de la
     ISO. Rechaza rutas absolutas, `..`, componentes vacíos, duplicados,
     conflictos archivo/directorio y nombres que no se pueden representar en FAT.
-    El orden de los hijos queda fijado por nombre, sin depender del orden de la
-    entrada.
+    Los directorios que solo difieren en mayúsculas se fusionan porque FAT no
+    distingue caso; dos archivos con el mismo nombre plegado siguen siendo un
+    conflicto. El orden de los hijos queda fijado por nombre, sin depender del
+    orden de la entrada.
 */
 FileTreeResult build_file_tree(const std::vector<MediaFile>& files);
 

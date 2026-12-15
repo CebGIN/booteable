@@ -63,6 +63,11 @@ public:
     ImageInfo inspect_image(const std::string& path, std::string& error) override;
     std::vector<std::string> image_candidates(
         const std::string& directory) override;
+    std::vector<DirectoryEntry> browse_images(const std::string& directory,
+                                              std::string& error) override;
+    std::string default_image_directory() const override;
+    bool is_directory(const std::string& path) const override;
+    std::string parent_directory(const std::string& path) const override;
     bool start_media(const MediaConfig& config) override;
 
     static bool default_can_write();

@@ -14,6 +14,7 @@
 #include "ui/MediaConfirmScene.hpp"
 #include "ui/MediaProgressScene.hpp"
 #include "ui/MediaSelectionScene.hpp"
+#include "ui/RailScene.hpp"
 #include "ui/UiFormat.hpp"
 
 namespace booteable::ui {
@@ -24,9 +25,17 @@ enum class MediaScreen {
     Progress,
 };
 
-// Estado observable de la UI simple. Las escenas solo pintan este estado; toda
-// decisión (qué opción está disponible, cuánto espacio hace falta, si el plan
-// es válido) pasa por IPrepController y el dominio.
+// Procedencia de la imagen que se va a escribir. `Builtin` es la imagen
+// integrada de la parte 1; `File` es una ISO o una imagen elegida en el
+// navegador. Las dos recorren las mismas pantallas.
+enum class MediaSourceKind {
+    Builtin,
+    File,
+};
+
+// Estado observable de la UI unificada. Las escenas solo pintan este estado;
+// toda decisión (qué opción está disponible, cuánto espacio hace falta, si el
+// plan es válido) pasa por IPrepController y el dominio.
 struct MediaUiState {
     MediaScreen screen = MediaScreen::Selection;
     std::size_t device_index = 0;
@@ -34,12 +43,17 @@ struct MediaUiState {
     std::string write_reason;
     SafetyReport safety;
 
+    MediaSourceKind source = MediaSourceKind::Builtin;
+    std::string source_directory;
+    std::vector<DirectoryEntry> source_entries;
+    int source_index = 0;
+
     std::string image_path;
     ImageInfo image;
     bool image_inspected = false;
     std::string image_error;
 
-    PrepMode mode = PrepMode::Raw;
+    PrepMode mode = PrepMode::Builtin;
     PartitionScheme scheme = PartitionScheme::Gpt;
     FirmwareTarget target = FirmwareTarget::Uefi;
     FileSystemKind filesystem = FileSystemKind::Fat32;
@@ -55,17 +69,21 @@ struct MediaUiState {
     bool result_ready = false;
     std::size_t option_index = 0;
 
+    bool rail_expanded = false;
+    bool export_page = false;
+
     std::string status;
     StatusLevel status_level = StatusLevel::Hint;
 };
 
 /*
-    Coordinador de las tres pantallas de la parte 2. La escena declarativa vive
-    en assets/ui/booteable_media*.gscene; este objeto compone los roots, traduce
-    la entrada y refresca los widgets. No enumera /sys, no abre /dev y no
-    replica la matriz de compatibilidad.
+    Coordinador único del preparador: destino, fuente, opciones, confirmación y
+    progreso. La fuente integrada es una entrada más del navegador; las demás
+    son ISOs o imágenes del sistema de archivos. La escena declarativa vive en
+    assets/ui/ y este objeto compone los roots, traduce la entrada y refresca
+    los widgets. No enumera /sys, no abre /dev y no replica la matriz.
 */
-class MediaApp {
+class MediaApp : public IRailHost {
 public:
     explicit MediaApp(IPrepController& controller);
 
@@ -80,14 +98,20 @@ public:
 
     // Acciones de la pantalla de selección.
     void select_device(int index);
+    void select_source(int index);
+    void activate_source();
+    void navigate_to(std::string directory);
+    void navigate_up();
+    void reload_sources();
+    void submit_path(std::string path);
     void set_image_path(std::string path);
     void inspect_image();
     void set_volume_label(std::string label);
     void select_option(int index);
     void change_option(int direction);
+    void focus_source_list();
     void focus_image_field();
     void focus_options();
-    void request_refresh();
     void request_prepare();
 
     // Acciones de la pantalla de confirmación.
@@ -101,12 +125,22 @@ public:
     void leave_result();
     void quit();
 
+    // IRailHost: herramientas del rail compartido con el wizard histórico.
+    void toggle_rail() override;
+    void open_export_page() override;
+    void close_export_page() override;
+    void request_refresh() override;
+    void rail_back() override;
+    void request_export_standard() override;
+    void request_export_selected() override;
+
     const MediaUiState& state() const { return state_; }
     IPrepController& controller() { return controller_; }
     bool result_ready() const { return result_ready_; }
 
     // Accesos de solo lectura para las pruebas headless.
     guayaba::NodeRef<guayaba::ListView> device_list() const;
+    guayaba::NodeRef<guayaba::ListView> source_list() const;
     guayaba::NodeRef<guayaba::LineEdit> image_edit() const;
     guayaba::NodeRef<guayaba::LineEdit> label_edit() const;
     guayaba::NodeRef<guayaba::ListView> option_list() const;
@@ -117,6 +151,12 @@ public:
     guayaba::NodeRef<guayaba::Label> selection_capacity() const;
     guayaba::NodeRef<guayaba::Label> selection_warning() const;
     guayaba::NodeRef<guayaba::Label> status_label() const;
+
+    guayaba::NodeRef<guayaba::PanelContainer> rail() const;
+    guayaba::NodeRef<guayaba::Control> rail_slot() const;
+    guayaba::NodeRef<guayaba::Button> export_button() const;
+    guayaba::NodeRef<guayaba::Button> export_standard_button() const;
+    guayaba::NodeRef<guayaba::Button> export_selected_button() const;
 
     guayaba::NodeRef<guayaba::PanelContainer> confirm_panel() const;
     guayaba::NodeRef<guayaba::Label> confirm_device() const;
@@ -148,15 +188,25 @@ private:
     void refresh_selection();
     void refresh_confirm();
     void refresh_progress();
+    void refresh_rail();
     void refresh_status();
     void focus_current_screen();
+    void sync_list_windows();
 
     void recompute();
+    void choose_default_device();
     void normalize_options();
+    void choose_mode_for_image();
+    void select_builtin();
+    void select_file(const std::string& path);
+    bool builtin_selected() const;
     MediaConfig config_for(const DeviceInfo& device, bool confirmed) const;
     MediaConfig current_config() const;
+    PrepConfig legacy_config_for(const DeviceInfo& device,
+                                 bool confirmed) const;
     const DeviceInfo* selected_device() const;
     const DeviceInfo* pending_device() const;
+    RailMode rail_mode() const;
 
     std::vector<OptionRow> option_rows() const;
     std::string option_reason(const std::string& field) const;
@@ -181,11 +231,13 @@ private:
 
     std::unique_ptr<guayaba::Theme> theme_;
 
+    RailSceneWidgets rail_;
     MediaSelectionSceneWidgets selection_;
     MediaConfirmSceneWidgets confirm_;
     MediaProgressSceneWidgets progress_;
 
     guayaba::NodeRef<guayaba::Label> status_;
+    guayaba::NodeRef<guayaba::Control> rail_slot_;
     guayaba::NodeRef<guayaba::Control> stage_slot_;
     guayaba::NodeRef<guayaba::PanelContainer> selection_root_;
     guayaba::NodeRef<guayaba::PanelContainer> confirm_root_;

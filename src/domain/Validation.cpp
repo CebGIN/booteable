@@ -713,6 +713,10 @@ ValidationReport validate_media_config(const MediaConfig& config,
 CapabilityReport capabilities(const ImageInfo& image,
                               const MediaConfig& config) {
     CapabilityReport report;
+    // La imagen integrada de la parte 1 está siempre disponible: su geometría
+    // no depende de la imagen elegida y el runner la construye desde el EFI
+    // incrustado.
+    report.builtin = true;
     report.raw = true;
 
     auto add_reason = [&report](const char* field, const std::string& message) {
@@ -744,6 +748,16 @@ CapabilityReport capabilities(const ImageInfo& image,
 
     const bool iso = is_iso_image(image);
     report.iso_extract = iso;
+
+    if (config.mode == PrepMode::Builtin) {
+        // Opciones fijas del modo integrado, las mismas que exige
+        // validate_media_config. La UI las muestra sin ofrecer alternativas.
+        add_scheme(PartitionScheme::Gpt);
+        add_target(FirmwareTarget::Uefi);
+        add_filesystem(FileSystemKind::Fat32);
+        return report;
+    }
+
     if (!iso) {
         add_reason("image.kind", image.has_udf || image.kind == ImageKind::Udf
                                      ? kUdfMessage

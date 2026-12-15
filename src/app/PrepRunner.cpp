@@ -386,7 +386,11 @@ PrepResult PrepRunner::run_media(
     emit(PrepStage::Partitioning, 8, "Planificando particiones y FAT");
     emit(PrepStage::Formatting, 10, "Formateando el volumen");
     emit(PrepStage::Copying, 12, "Copiando los archivos al volumen");
-    emit(PrepStage::ConfiguringBoot, 15, "Instalando el cargador de arranque");
+    emit(PrepStage::ConfiguringBoot, 15, "Preparando el cargador de arranque");
+    // La construcción es síncrona: se muestra una etapa honesta y se avisa que
+    // la USB todavía no se abrió. El progreso por bytes empieza al escribir.
+    emit(PrepStage::Building, 15,
+         "Construyendo la imagen temporal; la USB todavía no se escribió");
     const MediaBuildResult built = build_media_image(request);
     if (!built.ok) {
         emit(PrepStage::Failed, 8, built.error);
