@@ -1,5 +1,7 @@
 # booteable · Preparador de medios USB booteables
 
+**English summary:** booteable is a Linux desktop TUI tool for preparing bootable USB drives. Part 1 builds a USB with its own EFI boot program and no operating system; part 2 extends it to write full disk images and extract files from OS ISOs, choosing MBR/GPT, BIOS/UEFI and FAT16/FAT32. The project includes a QA-tested UEFI bootloader, headless CLI tools, automated tests and QEMU boot scripts, and its interface is built with GuayabaTUIEngine.
+
 Herramienta de escritorio (TUI) para Linux que prepara memorias USB booteables.
 La **parte 1** construye una USB con un **programa de arranque propio** y sin
 sistema operativo. La **parte 2** extiende el preparador para escribir imágenes
